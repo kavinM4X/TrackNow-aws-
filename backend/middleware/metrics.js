@@ -5,7 +5,8 @@
  */
 
 const mongoose = require('mongoose');
-const { monitorEventLoopDelay } = require('perf_hooks');
+const { monitorEventLoopDelay, performance } = require('perf_hooks');
+const { runWithRequestContext, getRequestDbStats, getDbMetrics } = require('../utils/dbMonitor');
 
 const eventLoopHistogram = monitorEventLoopDelay({ resolution: 10 });
 eventLoopHistogram.enable();
@@ -46,46 +47,60 @@ function calculatePercentiles(samples) {
 }
 
 function metricsCollector(req, res, next) {
-  const start = process.hrtime();
+  const start = performance.now();
   totalRequests++;
 
-  res.on('finish', () => {
-    const diff = process.hrtime(start);
-    const durationMs = Math.round((diff[0] * 1e3 + diff[1] * 1e-6) * 100) / 100;
+  const rawPath = `${req.baseUrl || ''}${req.path || ''}`;
+  const normalized = normalizeRoute(rawPath);
+  const routeKey = `${req.method} ${normalized}`;
 
-    // Bounded sliding window
-    latencySamples.push(durationMs);
-    if (latencySamples.length > MAX_SAMPLES) {
-      latencySamples.shift();
-    }
+  runWithRequestContext(routeKey, () => {
+    res.on('finish', () => {
+      const durationMs = Math.round((performance.now() - start) * 100) / 100;
+      const dbStore = getRequestDbStats();
+      const dbTimeMs = Math.round((dbStore?.dbTimeMs || 0) * 100) / 100;
+      const appTimeMs = Math.max(0, Math.round((durationMs - dbTimeMs) * 100) / 100);
+      const dbQueryCount = dbStore?.dbQueryCount || 0;
 
-    // Status code bucketing
-    const category = `${Math.floor(res.statusCode / 100)}xx`;
-    if (statusDistribution[category] !== undefined) {
-      statusDistribution[category]++;
-    }
-
-    // Normalized route tracking
-    const rawPath = `${req.baseUrl || ''}${req.path || ''}`;
-    const normalized = normalizeRoute(rawPath);
-    const routeKey = `${req.method} ${normalized}`;
-
-    if (!endpointLatencyMap.has(routeKey)) {
-      if (endpointLatencyMap.size < 200) {
-        endpointLatencyMap.set(routeKey, { count: 0, totalMs: 0, samples: [] });
+      // Bounded sliding window
+      latencySamples.push(durationMs);
+      if (latencySamples.length > MAX_SAMPLES) {
+        latencySamples.shift();
       }
-    }
 
-    const endpointData = endpointLatencyMap.get(routeKey);
-    if (endpointData) {
-      endpointData.count++;
-      endpointData.totalMs += durationMs;
-      endpointData.samples.push(durationMs);
-      if (endpointData.samples.length > 200) endpointData.samples.shift();
-    }
+      // Status code bucketing
+      const category = `${Math.floor(res.statusCode / 100)}xx`;
+      if (statusDistribution[category] !== undefined) {
+        statusDistribution[category]++;
+      }
+
+      if (!endpointLatencyMap.has(routeKey)) {
+        if (endpointLatencyMap.size < 200) {
+          endpointLatencyMap.set(routeKey, {
+            count: 0,
+            totalMs: 0,
+            totalDbMs: 0,
+            totalAppMs: 0,
+            totalQueries: 0,
+            samples: []
+          });
+        }
+      }
+
+      const endpointData = endpointLatencyMap.get(routeKey);
+      if (endpointData) {
+        endpointData.count++;
+        endpointData.totalMs += durationMs;
+        endpointData.totalDbMs += dbTimeMs;
+        endpointData.totalAppMs += appTimeMs;
+        endpointData.totalQueries += dbQueryCount;
+        endpointData.samples.push(durationMs);
+        if (endpointData.samples.length > 200) endpointData.samples.shift();
+      }
+    });
+
+    next();
   });
-
-  next();
 }
 
 function getSystemMetrics() {
@@ -98,6 +113,9 @@ function getSystemMetrics() {
       route,
       count: data.count,
       avgMs: Math.round((data.totalMs / (data.count || 1)) * 10) / 10,
+      avgDbMs: Math.round((data.totalDbMs / (data.count || 1)) * 10) / 10,
+      avgAppMs: Math.round((data.totalAppMs / (data.count || 1)) * 10) / 10,
+      avgQueries: Math.round((data.totalQueries / (data.count || 1)) * 10) / 10,
       ...calculatePercentiles(data.samples)
     });
   }
@@ -126,7 +144,8 @@ function getSystemMetrics() {
     database: {
       status: mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected',
       host: mongoose.connection.host || 'MongoDB Atlas',
-      name: mongoose.connection.name || 'tracknow'
+      name: mongoose.connection.name || 'tracknow',
+      queries: getDbMetrics()
     },
     memory: {
       heapUsedMb: Math.round((memory.heapUsed / 1024 / 1024) * 100) / 100,
