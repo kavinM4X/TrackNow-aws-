@@ -1,5 +1,5 @@
 const User = require('../models/User');
-const { generateToken } = require('../middleware/auth');
+const { generateToken, invalidateAuthCache } = require('../middleware/auth');
 const Log = require('../models/Log');
 const { normalizePhone } = require('../utils/phone');
 
@@ -264,6 +264,7 @@ exports.updateProfile = async (req, res) => {
 
     user.updatedAt = Date.now();
     await user.save();
+    invalidateAuthCache(user._id);
 
     await Log.create({
       userId: user._id,
@@ -325,6 +326,7 @@ exports.changePassword = async (req, res) => {
     user.password = newPassword;
     user.updatedAt = Date.now();
     await user.save();
+    invalidateAuthCache(user._id);
 
     await Log.create({
       userId: user._id,

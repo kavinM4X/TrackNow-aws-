@@ -1,7 +1,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const router = express.Router();
-const { protect, adminOnly, masterAdminOnly } = require('../middleware/auth');
+const { protect, adminOnly, masterAdminOnly, invalidateAuthCache } = require('../middleware/auth');
 const User = require('../models/User');
 const Booking = require('../models/Booking');
 const MarketRate = require('../models/MarketRate');
@@ -171,11 +171,17 @@ async function getAdminBatchChartData() {
 }
 
 async function getAdminRecentBookingsData() {
-  return Booking.find({})
+  const cached = cache.get('admin:recent-bookings');
+  if (cached) return cached;
+
+  const recent = await Booking.find({})
     .sort({ createdAt: -1 })
     .limit(5)
     .select('userName date location quantityKg status createdAt')
     .lean();
+
+  cache.set('admin:recent-bookings', recent, 15_000);
+  return recent;
 }
 
 // GET /api/admin/dashboard-summary (admin only)
@@ -238,6 +244,13 @@ router.get('/users', protect, adminOnly, async (req, res) => {
       fallbackLimit: 500
     });
 
+    const cacheKey = `admin:users:${hasExplicit ? `p${page}:l${limit}` : 'default'}`;
+    const cached = cache.get(cacheKey);
+    if (cached) {
+      setPaginationHeaders(res, { total: cached.total, page, limit });
+      return res.json(cached.rows);
+    }
+
     const [total, users] = await Promise.all([
       User.countDocuments({}),
       User.find({})
@@ -248,9 +261,11 @@ router.get('/users', protect, adminOnly, async (req, res) => {
         .lean()
     ]);
 
+    const rows = users.map((u) => ({ ...u, hasPassword: true }));
+    cache.set(cacheKey, { total, rows }, 10_000);
     setPaginationHeaders(res, { total, page, limit });
 
-    res.json(users.map((u) => ({ ...u, hasPassword: true })));
+    res.json(rows);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -264,7 +279,6 @@ router.patch('/users/:id/toggle-status', protect, adminOnly, async (req, res) =>
     
     const newStatus = !user.isActive;
     user.isActive = newStatus;
-    
     if (!newStatus) {
       user.trackerEnabled = false;
       await TrackerConfig.findOneAndUpdate(
@@ -272,6 +286,8 @@ router.patch('/users/:id/toggle-status', protect, adminOnly, async (req, res) =>
         { isEnabled: false }
       );
     }
+    invalidateAuthCache(user._id);
+    cache.invalidatePrefix('admin:users:');
     
     await user.save();
     
@@ -371,6 +387,8 @@ router.put('/users/:id', protect, adminOnly, async (req, res) => {
       updatePayload,
       { new: true, runValidators: true }
     ).select('-password -plainPassword');
+    invalidateAuthCache(req.params.id);
+    cache.invalidatePrefix('admin:users:');
     
     if (trackerEnabled) {
       await TrackerConfig.findOneAndUpdate(
@@ -409,6 +427,7 @@ router.post('/users/:id/reset-password', protect, masterAdminOnly, async (req, r
 
     user.password = newPassword;
     await user.save();
+    invalidateAuthCache(user._id);
     
     await Log.create({ 
       userId: req.user.id, userName: req.user.name, 
@@ -927,6 +946,9 @@ async function updateBooking(req, res) {
     if (adminNote !== undefined) booking.adminNote = adminNote;
 
     await booking.save();
+    cache.delete('admin:stats');
+    cache.delete('admin:batch-chart');
+    cache.delete('admin:recent-bookings');
 
     const actionMap = {
       confirmed: `Confirmed booking for ${booking.userName}`,
@@ -1097,6 +1119,8 @@ router.delete('/users/:id', protect, masterAdminOnly, async (req, res) => {
     }
 
     await Promise.all(tasks);
+    invalidateAuthCache(id);
+    cache.invalidatePrefix('admin:users:');
 
     // Log the administrative action
     await Log.create({

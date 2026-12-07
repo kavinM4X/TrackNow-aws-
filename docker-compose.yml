@@ -5,6 +5,8 @@ services:
       dockerfile: Dockerfile
     container_name: tracknow-backend
     restart: unless-stopped
+    mem_limit: 1536m
+    cpus: 1.5
     env_file:
       - ./backend/.env.production
     expose:
@@ -31,6 +33,8 @@ services:
         VITE_DRIVER_APP_URL: ${VITE_DRIVER_APP_URL:-https://driver.yourdomain.com}
     container_name: tracknow-nginx
     restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
     ports:
       - "80:80"
       - "443:443"

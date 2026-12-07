@@ -111,6 +111,7 @@ router.post('/', protect, async (req, res) => {
 
     cache.delete('admin:stats');
     cache.delete('admin:batch-chart');
+    cache.delete('admin:recent-bookings');
 
     try {
       await Log.create({
@@ -166,6 +167,7 @@ router.put('/:id', protect, async (req, res) => {
 
     cache.delete('admin:stats');
     cache.delete('admin:batch-chart');
+    cache.delete('admin:recent-bookings');
 
     try {
       await Log.create({

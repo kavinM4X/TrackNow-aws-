@@ -36,8 +36,8 @@ async function connectDB() {
 
   connectPromise = mongoose
     .connect(mongoUri, {
-      maxPoolSize: 50,
-      minPoolSize: 5,
+      maxPoolSize: 25,
+      minPoolSize: 2,
       serverSelectionTimeoutMS: 5000,
       socketTimeoutMS: 45000,
       monitorCommands: true

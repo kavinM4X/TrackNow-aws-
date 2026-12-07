@@ -21,6 +21,7 @@ RUN mkdir -p /app/backups
 
 ENV NODE_ENV=production
 ENV PORT=5000
+ENV NODE_OPTIONS="--max-old-space-size=1024"
 
 EXPOSE 5000
 

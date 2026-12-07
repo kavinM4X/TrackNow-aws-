@@ -23,7 +23,10 @@ const { protect, adminOnly, masterAdminOnly } = require('../middleware/auth');
 
 function makeUserQuery(doc) {
   return {
-    select: () => Promise.resolve(doc),
+    select: () => ({
+      lean: () => Promise.resolve(doc),
+      then: (res, rej) => Promise.resolve(doc).then(res, rej)
+    }),
     lean: () => Promise.resolve(doc)
   };
 }

@@ -1,5 +1,12 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const cache = require('../utils/cache');
+
+const AUTH_CACHE_TTL_MS = 10_000;
+
+exports.invalidateAuthCache = (userId) => {
+  if (userId) cache.delete(`auth:user:${String(userId)}`);
+};
 
 // Protect routes - verify JWT token
 exports.protect = async (req, res, next) => {
@@ -23,8 +30,16 @@ exports.protect = async (req, res, next) => {
       // Verify token with pinned algorithm
       const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
 
-      // Get user from token (explicitly exclude password and plainPassword)
-      req.user = await User.findById(decoded.id).select('-password -plainPassword');
+      const cacheKey = `auth:user:${String(decoded.id)}`;
+      let user = cache.get(cacheKey);
+      if (!user) {
+        user = await User.findById(decoded.id).select('-password -plainPassword').lean();
+        if (user) {
+          user.id = String(user._id);
+          cache.set(cacheKey, user, AUTH_CACHE_TTL_MS);
+        }
+      }
+      req.user = user;
 
       if (!req.user) {
         return res.status(401).json({ 
