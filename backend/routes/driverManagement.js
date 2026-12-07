@@ -35,17 +35,30 @@ function nameMatches(a, b) {
   return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 }
 
-/** Only trips where admin selected this driver (driverUserId or driverName) in Vehicles. */
+function escapeRegex(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Only trips where admin selected this driver (driverUserId or unassigned driverName) in Vehicles. */
 async function listDriverVehicleDocs(userId, userName, { activeOnly = true } = {}) {
   const statusFilter = activeOnly ? { status: 'active' } : {};
   let docs = await DriverVehicle.find({ driverUserId: userId, ...statusFilter }).sort({ updatedAt: -1 }).lean();
   if ((!docs || docs.length === 0) && userName) {
     docs = await DriverVehicle.find({
-      driverName: { $regex: new RegExp(`^${userName}$`, 'i') },
+      $or: [{ driverUserId: null }, { driverUserId: { $exists: false } }],
+      driverName: { $regex: new RegExp(`^${escapeRegex(userName.trim())}$`, 'i') },
       ...statusFilter
     }).sort({ updatedAt: -1 }).lean();
   }
   return docs || [];
+}
+
+async function verifyDriverPartyAccess(partyId, driverUserId) {
+  if (!partyId || !mongoose.Types.ObjectId.isValid(partyId)) return null;
+  return DriverParty.findOne({
+    _id: partyId,
+    $or: [{ driverUserId }, { driverUserId: null }, { driverUserId: { $exists: false } }]
+  }).lean();
 }
 
 async function listDriverVehicles(userId, userName) {
@@ -1601,6 +1614,10 @@ driverRouter.get('/parties', protect, driverOnly, async (req, res) => {
 driverRouter.get('/rates', protect, driverOnly, async (req, res) => {
   try {
     const partyId = req.query.partyId;
+    if (partyId) {
+      const allowedParty = await verifyDriverPartyAccess(partyId, req.user._id);
+      if (!allowedParty) return res.status(403).json({ error: 'Not authorized for this party' });
+    }
     res.json(await getRatesForParty(partyId));
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -1629,6 +1646,8 @@ driverRouter.post('/entries', protect, driverOnly, async (req, res) => {
   try {
     const vehicle = await resolveDriverVehicle(req.user._id, req.body.vehicleId, req.user.name);
     if (!vehicle) return res.status(404).json({ error: 'No vehicle assigned' });
+    const allowedParty = await verifyDriverPartyAccess(req.body.partyId, req.user._id);
+    if (!allowedParty) return res.status(403).json({ error: 'Not authorized for this party' });
     const rates = await getRatesForParty(req.body.partyId);
     const amounts = calcSilkAmounts({
       goodKg: req.body.goodKg,

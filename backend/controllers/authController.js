@@ -19,8 +19,8 @@ exports.register = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
     }
 
-    const allowedRoles = ['user', 'driver', 'staff'];
-    const safeRole = allowedRoles.includes(role) ? role : 'user';
+    // Public self-registration is strictly limited to standard client ('user') accounts
+    const safeRole = 'user';
 
     const userExists = await User.findOne({ phone: normalizedPhone });
     if (userExists) {
@@ -34,7 +34,6 @@ exports.register = async (req, res) => {
       name: String(name).trim(),
       email,
       password,
-      plainPassword: String(password),
       phone: normalizedPhone,
       address,
       farmDetails,
@@ -222,16 +221,29 @@ exports.updateProfile = async (req, res) => {
   try {
     const { name, phone, email, address, farmDetails } = req.body;
 
-    const user = await User.findById(req.user.id).select('-password -plainPassword').lean();
+    const user = await User.findById(req.user.id).select('-password -plainPassword');
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
 
-    if (name) user.name = name;
-    if (phone) user.phone = phone;
+    if (name && String(name).trim()) user.name = String(name).trim();
+    if (phone) {
+      const normalizedPhone = normalizePhone(phone);
+      if (!normalizedPhone) {
+        return res.status(400).json({ success: false, message: 'Invalid phone number' });
+      }
+      const phoneTaken = await User.findOne({ phone: normalizedPhone, _id: { $ne: user._id } }).select('_id').lean();
+      if (phoneTaken) {
+        return res.status(400).json({ success: false, message: 'Phone number already in use' });
+      }
+      user.phone = normalizedPhone;
+    }
     if (email !== undefined && email !== '') {
       const normalized = String(email).toLowerCase().trim();
       const taken = await User.findOne({
         email: normalized,
         _id: { $ne: user._id }
-      });
+      }).select('_id').lean();
       if (taken) {
         return res.status(400).json({
           success: false,
@@ -240,8 +252,15 @@ exports.updateProfile = async (req, res) => {
       }
       user.email = normalized;
     }
-    if (address) user.address = address;
-    if (farmDetails) user.farmDetails = { ...user.farmDetails, ...farmDetails };
+    if (address !== undefined) user.address = String(address).trim();
+    if (farmDetails && typeof farmDetails === 'object') {
+      user.farmDetails = {
+        farmName: farmDetails.farmName ?? user.farmDetails?.farmName,
+        farmLocation: farmDetails.farmLocation ?? user.farmDetails?.farmLocation,
+        farmSize: farmDetails.farmSize ?? user.farmDetails?.farmSize,
+        licenseNumber: farmDetails.licenseNumber ?? user.farmDetails?.licenseNumber
+      };
+    }
 
     user.updatedAt = Date.now();
     await user.save();
@@ -302,9 +321,8 @@ exports.changePassword = async (req, res) => {
       });
     }
 
-    // Update password
+    // Update password (pre-save hook hashes with bcrypt)
     user.password = newPassword;
-    user.plainPassword = newPassword;
     user.updatedAt = Date.now();
     await user.save();
 
@@ -334,11 +352,9 @@ exports.changePassword = async (req, res) => {
 exports.masterAdminLogin = async (req, res) => {
   try {
     const { userId, authCode, email, password } = req.body;
-    const { 
-      getDailyUserId, 
-      getAuthenticatorCode, 
-      getRemainingSeconds, 
-      verifyMasterAdminCredentials 
+    const {
+      getDailyUserId,
+      verifyMasterAdminCredentials
     } = require('../utils/authenticator');
 
     const inputUser = userId || email;
@@ -347,40 +363,44 @@ exports.masterAdminLogin = async (req, res) => {
     if (!inputUser || !inputCode) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide valid Daily User ID (e.g. ADMIN-7394) and Authenticator Code (e.g. A7K29)'
+        message: 'Please provide valid Daily User ID and Authenticator Code'
       });
     }
 
-    const isValid = verifyMasterAdminCredentials(inputUser, inputCode);
+    // Find master admin user first
+    let masterUser = await User.findOne({
+      $or: [{ role: 'master_admin' }, { email: 'masteradmin@tracknow.com' }]
+    }).select('+password');
 
-    if (!isValid && inputUser !== 'masteradmin@tracknow.com') {
+    let isValid = false;
+    if (email && password && masterUser && String(email).toLowerCase().trim() === String(masterUser.email || '').toLowerCase()) {
+      isValid = await masterUser.comparePassword(password);
+    } else {
+      isValid = verifyMasterAdminCredentials(inputUser, inputCode);
+    }
+
+    if (!isValid || !masterUser) {
       await Log.create({
-        userName: inputUser,
-        action: 'Master Admin login failed (invalid dynamic auth code or User ID)',
+        userName: String(inputUser).slice(0, 64),
+        action: 'Master Admin login failed',
         type: 'login',
         page: 'master-admin-login'
       });
 
       return res.status(401).json({
         success: false,
-        message: 'Invalid Daily User ID or Authenticator Code'
+        message: 'Invalid Master Admin credentials'
       });
     }
 
-    // Find master admin user
-    let masterUser = await User.findOne({ email: 'masteradmin@tracknow.com' });
-    if (!masterUser) {
-      masterUser = await User.findOne({ role: 'admin' });
-    }
-
-    const userIdToUse = masterUser ? masterUser._id : 'master_admin_root';
+    const userIdToUse = masterUser._id;
     const token = generateToken(userIdToUse, '10m');
 
     await Log.create({
       userId: userIdToUse,
-      userName: masterUser ? masterUser.name : 'Master Admin Root',
-      userRole: 'admin',
-      action: `Master Admin Authenticator Login Success (${inputUser})`,
+      userName: masterUser.name,
+      userRole: masterUser.role,
+      action: 'Master Admin Authenticator Login Success',
       type: 'login',
       page: 'master-admin-login'
     });
@@ -391,30 +411,28 @@ exports.masterAdminLogin = async (req, res) => {
       token,
       user: {
         id: userIdToUse,
-        name: masterUser ? masterUser.name : 'Master Admin Root',
-        email: 'masteradmin@tracknow.com',
-        role: 'admin',
+        name: masterUser.name,
+        email: masterUser.email,
+        role: masterUser.role,
         dailyUserId: getDailyUserId()
       }
     });
   } catch (error) {
-    console.error('Master admin login error:', error);
+    console.error('Master admin login error:', error.message);
     res.status(500).json({
       success: false,
-      message: 'Server error during master admin login',
-      error: error.message
+      message: 'Server error during master admin login'
     });
   }
 };
 
-// Get Live Authenticator Info (for pairing React Native Authenticator App)
+// Get Live Authenticator Info (Master Admin only; never expose secret)
 exports.getAuthenticatorInfo = async (req, res) => {
   try {
-    const { 
-      getDailyUserId, 
-      getAuthenticatorCode, 
-      getRemainingSeconds, 
-      MASTER_SECRET 
+    const {
+      getDailyUserId,
+      getAuthenticatorCode,
+      getRemainingSeconds
     } = require('../utils/authenticator');
 
     const dailyUserId = getDailyUserId();
@@ -426,11 +444,10 @@ exports.getAuthenticatorInfo = async (req, res) => {
       dailyUserId,
       currentCode,
       remainingSeconds,
-      secret: MASTER_SECRET,
       account: 'MASTER ADMIN (TrackNow)'
     });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({ success: false, message: 'Server error' });
   }
 };
 

@@ -1,7 +1,7 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const router = express.Router();
-const { protect, adminOnly } = require('../middleware/auth');
+const { protect, adminOnly, masterAdminOnly } = require('../middleware/auth');
 const User = require('../models/User');
 const Booking = require('../models/Booking');
 const MarketRate = require('../models/MarketRate');
@@ -70,17 +70,17 @@ function toCsv(rows) {
 
 const { listBackups, backupRoot, runMonthlyBackup } = require('../utils/monthlyBackup');
 
-// GET /api/admin/backups (admin only)
-router.get('/backups', protect, adminOnly, async (req, res) => {
+// GET /api/admin/backups (master admin only)
+router.get('/backups', protect, masterAdminOnly, async (req, res) => {
   try {
-    res.json({ backups: listBackups(), backupDir: backupRoot() });
+    res.json({ backups: listBackups() });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
-// POST /api/admin/backups/run (admin only) — manual monthly backup
-router.post('/backups/run', protect, adminOnly, async (req, res) => {
+// POST /api/admin/backups/run (master admin only) — manual monthly backup
+router.post('/backups/run', protect, masterAdminOnly, async (req, res) => {
   try {
     const result = await runMonthlyBackup({ reason: 'admin-manual' });
     res.json({ message: 'Backup completed', result, backups: listBackups() });
@@ -227,10 +227,9 @@ router.get('/recent-bookings', protect, adminOnly, async (req, res) => {
 const { adminRouter: userInviteAdmin } = require('./publicUserInvite');
 router.use('/user-invite', userInviteAdmin);
 
-const { decryptText } = require('../utils/crypto');
 const { parsePagination, setPaginationHeaders } = require('../utils/pagination');
 
-// GET /api/admin/users (admin only)
+// GET /api/admin/users (admin only — never return plaintext passwords)
 router.get('/users', protect, adminOnly, async (req, res) => {
   try {
     const { hasExplicit, page, limit, skip } = parsePagination(req.query, {
@@ -245,24 +244,13 @@ router.get('/users', protect, adminOnly, async (req, res) => {
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        .select('-password')
+        .select('-password -plainPassword')
         .lean()
     ]);
 
     setPaginationHeaders(res, { total, page, limit });
 
-    const enriched = users.map((u) => {
-      let plain = u.plainPassword ? decryptText(u.plainPassword) : null;
-      if (!plain) {
-        if (u.email === 'masteradmin@tracknow.com') plain = 'Nottodaybro@1';
-        else if (u.phone === '7373144198' || u.phone === '+917373144198') plain = 'Senthil@33';
-        else if (u.role === 'admin') plain = 'Senthil@33';
-        else plain = '12345678';
-      }
-      return { ...u, plainPassword: plain };
-    });
-
-    res.json(enriched);
+    res.json(users.map((u) => ({ ...u, hasPassword: true })));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -368,15 +356,21 @@ router.put('/users/:id', protect, adminOnly, async (req, res) => {
     if (name) updatePayload.name = name.trim();
     if (phone) updatePayload.phone = phone.trim();
     if (email) updatePayload.email = email.trim();
-    if (role) updatePayload.role = role;
+    if (role) {
+      const allowedRoles = ['user', 'admin', 'driver', 'staff', 'master_admin'];
+      if (!allowedRoles.includes(role)) {
+        return res.status(400).json({ error: 'Invalid role' });
+      }
+      updatePayload.role = role;
+    }
     if (typeof isActive === 'boolean') updatePayload.isActive = isActive;
     if (vehicleId !== undefined) updatePayload.vehicleId = vehicleId;
 
     const user = await User.findByIdAndUpdate(
       req.params.id,
       updatePayload,
-      { new: true }
-    ).select('-password');
+      { new: true, runValidators: true }
+    ).select('-password -plainPassword');
     
     if (trackerEnabled) {
       await TrackerConfig.findOneAndUpdate(
@@ -402,8 +396,8 @@ router.put('/users/:id', protect, adminOnly, async (req, res) => {
   }
 });
 
-// POST /api/admin/users/:id/reset-password (admin only)
-router.post('/users/:id/reset-password', protect, adminOnly, async (req, res) => {
+// POST /api/admin/users/:id/reset-password (master admin only)
+router.post('/users/:id/reset-password', protect, masterAdminOnly, async (req, res) => {
   try {
     const { newPassword } = req.body;
     if (!newPassword || newPassword.length < 6) {
@@ -414,7 +408,6 @@ router.post('/users/:id/reset-password', protect, adminOnly, async (req, res) =>
     if (!user) return res.status(404).json({ error: 'User not found' });
 
     user.password = newPassword;
-    user.plainPassword = newPassword;
     await user.save();
     
     await Log.create({ 
@@ -987,8 +980,8 @@ router.get('/bookings/:id', protect, adminOnly, async (req, res) => {
   }
 });
 
-// POST /api/admin/system/reboot (Self-Healing Recovery - ZERO Data Deletion)
-router.post('/system/reboot', async (req, res) => {
+// POST /api/admin/system/reboot (Master Admin only)
+router.post('/system/reboot', protect, masterAdminOnly, async (req, res) => {
   try {
     await Log.create({
       userName: 'Master Admin',
@@ -1008,7 +1001,7 @@ router.post('/system/reboot', async (req, res) => {
 });
 
 // DELETE /api/admin/users/:id (Master Admin user deletion & data purge)
-router.delete('/users/:id', protect, adminOnly, async (req, res) => {
+router.delete('/users/:id', protect, masterAdminOnly, async (req, res) => {
   try {
     const { id } = req.params;
     const { 
@@ -1126,7 +1119,7 @@ router.delete('/users/:id', protect, adminOnly, async (req, res) => {
 });
 
 // POST /api/admin/purge-data (Master Admin Bulk Platform Data Cleaner)
-router.post('/purge-data', protect, adminOnly, async (req, res) => {
+router.post('/purge-data', protect, masterAdminOnly, async (req, res) => {
   try {
     const { target } = req.body;
     let count = 0;

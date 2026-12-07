@@ -109,11 +109,12 @@ router.get('/:id', protect, async (req, res) => {
     const batch = await Batch.findById(req.params.id);
     if (!batch) return res.status(404).json({ error: 'Batch not found' });
 
-    if (req.user.role === 'user' && String(batch.userId) !== String(req.user.id)) {
+    const isAdmin = ['admin', 'master_admin'].includes(req.user.role);
+    if (!isAdmin && String(batch.userId) !== String(req.user.id)) {
       return res.status(403).json({ error: 'Not allowed' });
     }
 
-    if (req.user.role === 'user' && !isBatchVisibleToClient(batch)) {
+    if (!isAdmin && !isBatchVisibleToClient(batch)) {
       return res.status(404).json({ error: 'Batch not available yet. Admin will add pricing soon.' });
     }
 

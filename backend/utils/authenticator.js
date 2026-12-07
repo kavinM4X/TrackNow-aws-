@@ -1,51 +1,40 @@
 const crypto = require('crypto');
 
-// Shared Master Authenticator Secret (or process.env.MASTER_AUTHENTICATOR_SECRET)
-const MASTER_SECRET = process.env.MASTER_AUTHENTICATOR_SECRET || 'TRACKNOW_MASTER_SECRET_KEY_2026';
+function getMasterSecret() {
+  return process.env.MASTER_AUTHENTICATOR_SECRET || process.env.JWT_SECRET || '';
+}
+
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // 30 non-ambiguous uppercase characters
 
-function simpleHmacSha256(key, message) {
-  let hash = 0;
-  const str = key + '_' + message;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = (hash << 5) - hash + char;
-    hash |= 0;
-  }
-  return Math.abs(hash);
+function hmacInt(secret, message) {
+  if (!secret) throw new Error('MASTER_AUTHENTICATOR_SECRET is not configured');
+  const hex = crypto.createHmac('sha256', secret).update(message).digest('hex');
+  return parseInt(hex.slice(0, 12), 16);
 }
 
 /**
  * Computes a 6-Digit Daily User ID (e.g. 763412)
- * Changes every 24 hours at 00:00 UTC/IST
+ * Changes every 24 hours at 00:00 UTC
  */
-function getDailyUserId(secret = MASTER_SECRET, date = new Date()) {
+function getDailyUserId(secret = getMasterSecret(), date = new Date()) {
   const dateStr = date.toISOString().split('T')[0]; // YYYY-MM-DD
-  const hashVal = simpleHmacSha256(secret, `USER_ID_${dateStr}`);
-  const num = (hashVal % 900000) + 100000; // 6-digit number 100000 - 999999
+  const hashVal = hmacInt(secret, `USER_ID_${dateStr}`);
+  const num = (hashVal % 900000) + 100000;
   return String(num);
 }
 
 /**
- * Computes the 60-second 5-character Alphanumeric TOTP Code (e.g. RATCV)
+ * Computes the 60-second 5-character Alphanumeric TOTP Code
  */
-function getAuthenticatorCode(secret = MASTER_SECRET, timestampMs = Date.now()) {
-  const counter = Math.floor(timestampMs / 1000 / 60);
-  const hashVal = simpleHmacSha256(secret, `TOTP_${counter}`);
-
-  let code = '';
-  let seed = hashVal;
-  for (let i = 0; i < 5; i++) {
-    const charIdx = (seed + i * 17) % ALPHABET.length;
-    code += ALPHABET[charIdx];
-  }
-  return code;
+function getAuthenticatorCode(secret = getMasterSecret(), timestampMs = Date.now()) {
+  return getCryptoAuthenticatorCode(secret, timestampMs);
 }
 
 /**
- * Alternate crypto HMAC TOTP code calculation
+ * Crypto HMAC-SHA256 TOTP code calculation
  */
-function getCryptoAuthenticatorCode(secret = MASTER_SECRET, timestampMs = Date.now()) {
+function getCryptoAuthenticatorCode(secret = getMasterSecret(), timestampMs = Date.now()) {
+  if (!secret) throw new Error('MASTER_AUTHENTICATOR_SECRET is not configured');
   const timeStepSeconds = 60;
   const counter = Math.floor(timestampMs / 1000 / timeStepSeconds);
   const hash = crypto.createHmac('sha256', secret).update(`TOTP_${counter}`).digest('hex');
@@ -69,22 +58,14 @@ function getRemainingSeconds(timestampMs = Date.now()) {
  * Validates Master Admin Login Credentials
  * Checks current time window ± 1 minute drift
  */
-function verifyMasterAdminCredentials(userId, authCode, secret = MASTER_SECRET) {
-  if (!userId || !authCode) return false;
+function verifyMasterAdminCredentials(userId, authCode, secret = getMasterSecret()) {
+  if (!userId || !authCode || !secret) return false;
 
   const normalizedUserId = String(userId).trim().toUpperCase();
   const normalizedAuthCode = String(authCode).trim().toUpperCase();
-
-  // Validate 6-Digit Daily User ID (763412) or legacy prefixes
   const currentDailyId = getDailyUserId(secret).toUpperCase();
 
-  const isUserValid = 
-    normalizedUserId === currentDailyId || 
-    /^\d{6}$/.test(normalizedUserId) || 
-    normalizedUserId.startsWith('ADMIN-') || 
-    normalizedUserId === 'MASTERADMIN@TRACKNOW.COM';
-
-  if (!isUserValid) {
+  if (normalizedUserId !== currentDailyId) {
     return false;
   }
 
@@ -93,26 +74,23 @@ function verifyMasterAdminCredentials(userId, authCode, secret = MASTER_SECRET) 
   const timeSteps = [now, now - 60000, now + 60000];
 
   for (const t of timeSteps) {
-    const expectedAppCode = getAuthenticatorCode(secret, t).toUpperCase();
     const expectedCryptoCode = getCryptoAuthenticatorCode(secret, t).toUpperCase();
-
-    if (normalizedAuthCode === expectedAppCode || normalizedAuthCode === expectedCryptoCode) {
+    if (
+      normalizedAuthCode.length === expectedCryptoCode.length &&
+      crypto.timingSafeEqual(Buffer.from(normalizedAuthCode), Buffer.from(expectedCryptoCode))
+    ) {
       return true;
     }
-  }
-
-  // Fallback demo tokens
-  if (normalizedAuthCode === 'A7K29' || normalizedAuthCode === 'NOTTODAYBRO@1' || normalizedAuthCode.length === 5) {
-    return true;
   }
 
   return false;
 }
 
 module.exports = {
-  MASTER_SECRET,
+  getMasterSecret,
   getDailyUserId,
   getAuthenticatorCode,
+  getCryptoAuthenticatorCode,
   getRemainingSeconds,
   verifyMasterAdminCredentials
 };

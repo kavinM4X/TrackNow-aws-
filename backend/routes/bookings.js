@@ -146,9 +146,21 @@ router.put('/:id', protect, async (req, res) => {
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
 
     const { date, location, quantityKg, notes, status } = req.body;
+    const updateFields = {};
+    if (date !== undefined) {
+      if (date < todayISO()) {
+        return res.status(400).json({ error: 'Date must be today or in the future' });
+      }
+      updateFields.date = date;
+    }
+    if (location !== undefined) updateFields.location = location;
+    if (quantityKg !== undefined) updateFields.quantityKg = quantityKg;
+    if (notes !== undefined) updateFields.notes = notes;
+    if (status === 'cancelled') updateFields.status = 'cancelled';
+
     const updated = await Booking.findByIdAndUpdate(
       req.params.id,
-      { date, location, quantityKg, notes, status },
+      updateFields,
       { new: true, runValidators: true }
     );
 

@@ -20,11 +20,11 @@ exports.protect = async (req, res, next) => {
     }
 
     try {
-      // Verify token
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      // Verify token with pinned algorithm
+      const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
 
-      // Get user from token
-      req.user = await User.findById(decoded.id).select('-password');
+      // Get user from token (explicitly exclude password and plainPassword)
+      req.user = await User.findById(decoded.id).select('-password -plainPassword');
 
       if (!req.user) {
         return res.status(401).json({ 
@@ -57,12 +57,28 @@ exports.protect = async (req, res, next) => {
 
 // Admin only middleware
 exports.adminOnly = (req, res, next) => {
-  if (req.user && req.user.role === 'admin') {
+  if (req.user && ['admin', 'master_admin'].includes(req.user.role)) {
     next();
   } else {
     return res.status(403).json({ 
       success: false, 
       message: 'Access denied. Admin only.' 
+    });
+  }
+};
+
+// Master Admin only middleware (supports master_admin role and designated root master admin account)
+exports.masterAdminOnly = (req, res, next) => {
+  const isMaster =
+    req.user &&
+    (req.user.role === 'master_admin' ||
+      (req.user.role === 'admin' && String(req.user.email || '').toLowerCase() === 'masteradmin@tracknow.com'));
+  if (isMaster) {
+    next();
+  } else {
+    return res.status(403).json({
+      success: false,
+      message: 'Access denied. Master Admin only.'
     });
   }
 };

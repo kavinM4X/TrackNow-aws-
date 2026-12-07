@@ -12,6 +12,10 @@ const { idempotencyMiddleware } = require('./middleware/idempotency');
 
 dotenv.config();
 
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+  throw new Error('FATAL: JWT_SECRET must be set in production environment');
+}
+
 const app = express();
 
 // Trust first proxy (Nginx reverse proxy in Docker/EC2) for accurate client IP & rate limiting
@@ -54,17 +58,17 @@ const authLimiter = rateLimit({
   message: { error: 'Too many authentication attempts from this IP, please try again after 15 minutes' }
 });
 
-// CORS Configuration
+// CORS Configuration (fail-closed in production when CORS_ORIGIN is unset)
 const corsOrigins = (process.env.CORS_ORIGIN || '')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);
-app.use(
-  cors({
-    ...(corsOrigins.length ? { origin: corsOrigins } : {}),
-    maxAge: 86400 // Cache CORS OPTIONS preflight for 24 hours (eliminates 100% preflight delays)
-  })
-);
+const corsOptions = corsOrigins.length
+  ? { origin: corsOrigins, maxAge: 86400 }
+  : process.env.NODE_ENV === 'production'
+    ? { origin: false, maxAge: 86400 }
+    : { maxAge: 86400 };
+app.use(cors(corsOptions));
 
 app.use(express.json({ limit: '10mb' }));
 
@@ -257,9 +261,10 @@ app.use('/api/*', (req, res) => {
 });
 
 app.use((err, req, res, _next) => {
-  console.error('Unhandled error:', err);
+  console.error('Unhandled error:', err.message);
   if (!res.headersSent) {
-    res.status(500).json({ error: err.message || 'Internal server error' });
+    const message = process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message || 'Internal server error';
+    res.status(500).json({ error: message });
   }
 });
 
