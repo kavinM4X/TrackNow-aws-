@@ -235,11 +235,16 @@ publicRouter.post('/:token/submit', async (req, res) => {
     }
 
     await refreshSessionRates(session);
-    const batchIds = [];
     const rate = session.effectiveRatePerKg;
+    const entryUserIds = [...new Set(session.entries.map((e) => e.userId).filter(Boolean))];
+    const users = entryUserIds.length
+      ? await User.find({ _id: { $in: entryUserIds } }).select('name').lean()
+      : [];
+    const userMap = new Map(users.map((u) => [String(u._id), u]));
 
+    const batchDocs = [];
     for (const entry of session.entries) {
-      const user = await User.findById(entry.userId);
+      const user = userMap.get(String(entry.userId));
       if (!user) continue;
 
       const calc = calcUserRentalEntry(entry, rate);
@@ -248,7 +253,7 @@ publicRouter.post('/:token/submit', async (req, res) => {
       const doubles = Number(entry.doublesKg) || 0;
       const totalKg = Math.round((good + waste + doubles) * 10) / 10;
 
-      const batch = await Batch.create({
+      batchDocs.push({
         userId: entry.userId,
         userName: user.name,
         date: session.date,
@@ -281,13 +286,21 @@ publicRouter.post('/:token/submit', async (req, res) => {
           finalAmount: calc.finalAmount
         }
       });
-      batchIds.push(batch._id);
     }
 
-    session.status = 'submitted';
-    session.submittedAt = new Date();
-    session.batchIds = batchIds;
-    await session.save();
+    const mongoose = require('mongoose');
+    const dbSession = await mongoose.startSession();
+    try {
+      await dbSession.withTransaction(async () => {
+        const created = batchDocs.length ? await Batch.insertMany(batchDocs, { session: dbSession }) : [];
+        session.status = 'submitted';
+        session.submittedAt = new Date();
+        session.batchIds = created.map((b) => b._id);
+        await session.save({ session: dbSession });
+      });
+    } finally {
+      await dbSession.endSession();
+    }
 
     res.json(sessionPayload(session));
   } catch (error) {

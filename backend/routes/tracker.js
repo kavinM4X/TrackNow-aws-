@@ -16,11 +16,19 @@ const {
   userHasLiveTrackerToday
 } = require('../utils/trackerExpiry');
 
+// Throttle stale tracker expiration to at most once every 5 minutes instead of every request
+let lastExpiryRunAt = 0;
+const EXPIRY_THROTTLE_MS = 5 * 60 * 1000;
+
 router.use(async (req, res, next) => {
-  try {
-    await expireStaleTrackerDays();
-  } catch (e) {
-    console.warn('Tracker expiry check:', e.message);
+  const now = Date.now();
+  if (now - lastExpiryRunAt > EXPIRY_THROTTLE_MS) {
+    lastExpiryRunAt = now;
+    try {
+      await expireStaleTrackerDays();
+    } catch (e) {
+      console.warn('Tracker expiry check:', e.message);
+    }
   }
   next();
 });
@@ -149,28 +157,36 @@ router.get('/live-map', protect, adminOnly, async (req, res) => {
       activeUntil: { $gte: today }
     }).lean();
 
-    const markers = [];
+    const userIds = [...new Set(activeDays.map((td) => td.userId).filter(Boolean).map(String))];
+    const bookingIds = [...new Set(activeDays.map((td) => td.bookingIds?.[0]).filter(Boolean).map(String))];
 
-    for (const td of activeDays) {
-      const cfg = await TrackerConfig.findOne({ userId: td.userId }).lean();
+    const [configs, users, bookings] = await Promise.all([
+      userIds.length ? TrackerConfig.find({ userId: { $in: userIds } }).lean() : [],
+      userIds.length ? User.find({ _id: { $in: userIds } }).select('name').lean() : [],
+      bookingIds.length ? Booking.find({ _id: { $in: bookingIds } }).select('location').lean() : []
+    ]);
+
+    const cfgMap = new Map(configs.map((c) => [String(c.userId), c]));
+    const userMap = new Map(users.map((u) => [String(u._id), u]));
+    const bookingMap = new Map(bookings.map((b) => [String(b._id), b]));
+
+    const markers = activeDays.map((td) => {
+      const cfg = cfgMap.get(String(td.userId));
       let lat = cfg?.lastLatitude;
       let lng = cfg?.lastLongitude;
 
       if (lat == null || lng == null) {
         const bid = td.bookingIds?.[0];
-        let loc = 'Coimbatore';
-        if (bid) {
-          const b = await Booking.findById(bid).select('location').lean();
-          if (b?.location) loc = b.location;
-        }
+        const b = bid ? bookingMap.get(String(bid)) : null;
+        const loc = b?.location || 'Coimbatore';
         const hub = hubForLocation(loc);
         lat = hub.lat;
         lng = hub.lng;
       }
 
-      const user = await User.findById(td.userId).select('name').lean();
+      const user = userMap.get(String(td.userId));
 
-      markers.push({
+      return {
         userId: td.userId,
         userName: td.userName || user?.name || 'Farmer',
         vehicleId: td.vehicleId || cfg?.vehicleId || '—',
@@ -180,8 +196,8 @@ router.get('/live-map', protect, adminOnly, async (req, res) => {
         bookingDate: td.date,
         activeUntil: td.activeUntil || activeUntilForBooking(td.date),
         approximate: cfg?.lastLatitude == null
-      });
-    }
+      };
+    });
 
     res.json({ markers, updatedAt: new Date().toISOString() });
   } catch (error) {
@@ -252,12 +268,18 @@ router.get('/by-date', protect, adminOnly, async (req, res) => {
 
 router.get('/', protect, adminOnly, async (req, res) => {
   try {
-    const users = await User.find({ role: 'user' });
-    const result = [];
-    for (const user of users) {
-      const trackerConfig = await TrackerConfig.findOne({ userId: user._id });
-      result.push({ user, trackerConfig });
-    }
+    const users = await User.find({ role: 'user' })
+      .select('-password -plainPassword')
+      .lean();
+    const userIds = users.map((u) => u._id);
+    const configs = userIds.length
+      ? await TrackerConfig.find({ userId: { $in: userIds } }).lean()
+      : [];
+    const cfgMap = new Map(configs.map((c) => [String(c.userId), c]));
+    const result = users.map((user) => ({
+      user,
+      trackerConfig: cfgMap.get(String(user._id)) || null
+    }));
     res.json(result);
   } catch (error) {
     res.status(500).json({ error: error.message });

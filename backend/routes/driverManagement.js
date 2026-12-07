@@ -347,20 +347,36 @@ adminRouter.get('/client-users/search', protect, adminOnly, async (req, res) => 
   }
 });
 
+async function attachPartyEntryMeta(parties) {
+  if (!parties.length) return [];
+  const partyIds = parties.map((p) => p._id);
+  const stats = await DriverSilkEntry.aggregate([
+    { $match: { partyId: { $in: partyIds } } },
+    { $sort: { date: -1, createdAt: -1 } },
+    {
+      $group: {
+        _id: '$partyId',
+        lastEntry: { $first: '$$ROOT' },
+        pendingCount: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } }
+      }
+    }
+  ]);
+  const statMap = new Map(stats.map((s) => [String(s._id), s]));
+  return parties.map((p) => {
+    const obj = typeof p.toObject === 'function' ? p.toObject() : p;
+    const s = statMap.get(String(obj._id));
+    return {
+      ...obj,
+      lastEntry: s?.lastEntry || null,
+      pendingCount: s?.pendingCount || 0
+    };
+  });
+}
+
 adminRouter.get('/parties', protect, adminOnly, async (req, res) => {
   try {
-    const parties = await DriverParty.find().sort({ name: 1 });
-    const withMeta = await Promise.all(
-      parties.map(async (p) => {
-        const last = await DriverSilkEntry.findOne({ partyId: p._id }).sort({ date: -1 });
-        const pending = await DriverSilkEntry.countDocuments({ partyId: p._id, status: 'pending' });
-        return {
-          ...p.toObject(),
-          lastEntry: last,
-          pendingCount: pending
-        };
-      })
-    );
+    const parties = await DriverParty.find().sort({ name: 1 }).lean();
+    const withMeta = await attachPartyEntryMeta(parties);
     res.json(withMeta);
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -474,9 +490,11 @@ async function mergeDuplicateBatches(driverUserId, assignedDate, primary) {
       primary.status = other.status;
       primary.submittedAt = other.submittedAt;
     }
-    await DriverPartyBatch.deleteOne({ _id: other._id });
   }
-  await primary.save();
+  await Promise.all([
+    DriverPartyBatch.deleteMany({ _id: { $in: others.map((o) => o._id) } }),
+    primary.save()
+  ]);
   return primary;
 }
 
@@ -729,8 +747,13 @@ async function resolveClientUserForParty(party) {
 
   const phone = normalizePhone(party.phone);
   if (phone) {
-    const byPhone = await User.find({ role: 'user' }).select('name phone');
-    const user = byPhone.find((u) => phonesMatch(u.phone, phone));
+    const candidates = [phone, `+91${phone}`, `91${phone}`, `0${phone}`];
+    if (party.phone && !candidates.includes(String(party.phone).trim())) {
+      candidates.push(String(party.phone).trim());
+    }
+    const user = await User.findOne({ role: 'user', phone: { $in: candidates } })
+      .select('name phone')
+      .lean();
     if (user) {
       if (party._id) {
         await DriverParty.findByIdAndUpdate(party._id, { clientUserId: user._id });
@@ -942,40 +965,44 @@ adminRouter.post('/entries/bulk-approve', protect, adminOnly, async (req, res) =
       return res.status(400).json({ error: 'Provide an array of entry IDs' });
     }
 
+    const validObjectIds = ids.filter((id) => mongoose.Types.ObjectId.isValid(id));
+    const existingEntries = validObjectIds.length
+      ? await DriverSilkEntry.find({ _id: { $in: validObjectIds } })
+          .populate('partyId', 'name phone clientUserId')
+          .lean()
+      : [];
+    const existingMap = new Map(existingEntries.map((e) => [String(e._id), e]));
+    const foundIds = existingEntries.map((e) => e._id);
+
+    if (foundIds.length) {
+      await DriverSilkEntry.updateMany(
+        { _id: { $in: foundIds } },
+        { $set: { status: 'approved', reviewedBy: req.user._id } }
+      );
+    }
+
     const results = [];
     const errors = [];
 
     for (const id of ids) {
-      try {
-        const existing = await DriverSilkEntry.findById(id).populate('partyId');
-        if (!existing) {
-          errors.push({ id, error: 'Entry not found' });
-          continue;
-        }
-
-        const entry = await DriverSilkEntry.findByIdAndUpdate(
-          id,
-          { status: 'approved', reviewedBy: req.user._id },
-          { new: true }
-        )
-          .populate('vehicleId', 'vehicleNumber driverName')
-          .populate('partyId', 'name phone clientUserId');
-
-        let clientBatch = null;
-        try {
-          clientBatch = await publishDriverEntryToClient(entry._id, req.user._id);
-        } catch (pubErr) {
-          console.error(`Bulk publish error for entry ${id}:`, pubErr.message);
-        }
-
-        results.push({
-          _id: entry._id,
-          status: 'approved',
-          clientUserName: clientBatch?.userName || entry.partyId?.name || null
-        });
-      } catch (entryErr) {
-        errors.push({ id, error: entryErr.message });
+      const existing = existingMap.get(String(id));
+      if (!existing) {
+        errors.push({ id, error: 'Entry not found' });
+        continue;
       }
+
+      let clientBatch = null;
+      try {
+        clientBatch = await publishDriverEntryToClient(existing._id, req.user._id);
+      } catch (pubErr) {
+        console.error(`Bulk publish error for entry ${id}:`, pubErr.message);
+      }
+
+      results.push({
+        _id: existing._id,
+        status: 'approved',
+        clientUserName: clientBatch?.userName || existing.partyId?.name || null
+      });
     }
 
     res.json({
@@ -1123,20 +1150,40 @@ driverRouter.get('/me', protect, driverOnly, async (req, res) => {
 driverRouter.get('/history', protect, driverOnly, async (req, res) => {
   try {
     const docs = await listDriverVehicleDocs(req.user._id, req.user.name, { activeOnly: false });
-    const trips = await Promise.all(
-      docs.map(async (v) => {
-        const totals = await getVehicleTotals(v._id);
-        const expenseCount = await DriverExpense.countDocuments({ vehicleId: v._id });
-        const firstAdvance = await DriverAdvance.findOne({ vehicleId: v._id }).sort({ date: 1, createdAt: 1 });
-        const obj = typeof v.toObject === 'function' ? v.toObject() : v;
-        return {
-          ...obj,
-          ...totals,
-          expenseCount,
-          tripDate: firstAdvance?.date || (obj.createdAt ? new Date(obj.createdAt).toISOString().split('T')[0] : null)
-        };
-      })
-    );
+    const vIds = docs.map((v) => v._id);
+    const [totalsMap, expCounts, firstAdvances] = vIds.length
+      ? await Promise.all([
+          getBatchVehicleTotals(vIds),
+          DriverExpense.aggregate([
+            { $match: { vehicleId: { $in: vIds } } },
+            { $group: { _id: '$vehicleId', count: { $sum: 1 } } }
+          ]),
+          DriverAdvance.aggregate([
+            { $match: { vehicleId: { $in: vIds } } },
+            { $sort: { date: 1, createdAt: 1 } },
+            { $group: { _id: '$vehicleId', date: { $first: '$date' } } }
+          ])
+        ])
+      : [new Map(), [], []];
+
+    const expCountMap = new Map(expCounts.map((e) => [String(e._id), e.count]));
+    const firstAdvMap = new Map(firstAdvances.map((a) => [String(a._id), a.date]));
+
+    const trips = docs.map((v) => {
+      const obj = typeof v.toObject === 'function' ? v.toObject() : v;
+      const totals = totalsMap.get(String(obj._id)) || {
+        advanceTotal: 0,
+        expenseTotal: 0,
+        silkTotal: 0,
+        balance: 0
+      };
+      return {
+        ...obj,
+        ...totals,
+        expenseCount: expCountMap.get(String(obj._id)) || 0,
+        tripDate: firstAdvMap.get(String(obj._id)) || (obj.createdAt ? new Date(obj.createdAt).toISOString().split('T')[0] : null)
+      };
+    });
     trips.sort((a, b) => {
       const da = a.tripDate || '';
       const db = b.tripDate || '';
@@ -1516,14 +1563,8 @@ driverRouter.get('/parties', protect, driverOnly, async (req, res) => {
   try {
     const parties = await DriverParty.find({
       $or: [{ driverUserId: req.user._id }, { driverUserId: null }, { driverUserId: { $exists: false } }]
-    }).sort({ name: 1 });
-    const withMeta = await Promise.all(
-      parties.map(async (p) => {
-        const last = await DriverSilkEntry.findOne({ partyId: p._id }).sort({ date: -1 });
-        const pending = await DriverSilkEntry.countDocuments({ partyId: p._id, status: 'pending' });
-        return { ...p.toObject(), lastEntry: last, pendingCount: pending };
-      })
-    );
+    }).sort({ name: 1 }).lean();
+    const withMeta = await attachPartyEntryMeta(parties);
     res.json(withMeta);
   } catch (e) {
     res.status(500).json({ error: e.message });
