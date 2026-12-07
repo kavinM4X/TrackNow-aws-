@@ -201,14 +201,19 @@ adminRouter.put('/vehicles/:id', protect, adminOnly, async (req, res) => {
 
 adminRouter.get('/vehicles/:id/expenses', protect, adminOnly, async (req, res) => {
   try {
-    const vehicle = await DriverVehicle.findById(req.params.id);
+    const vehicle = await DriverVehicle.findById(req.params.id).lean();
     if (!vehicle) return res.status(404).json({ error: 'Not found' });
-    const expenses = await DriverExpense.find({ vehicleId: vehicle._id }).sort({
-      date: -1,
-      createdAt: -1
-    });
-    const totals = await getVehicleTotals(vehicle._id);
-    res.json({ vehicle: await enrichVehicle(vehicle), expenses, totals });
+    const [expenses, enrichedVehicle] = await Promise.all([
+      DriverExpense.find({ vehicleId: vehicle._id }).sort({ date: -1, createdAt: -1 }).lean(),
+      enrichVehicle(vehicle)
+    ]);
+    const totals = {
+      advanceTotal: enrichedVehicle.advanceTotal,
+      expenseTotal: enrichedVehicle.expenseTotal,
+      silkTotal: enrichedVehicle.silkTotal,
+      balance: enrichedVehicle.balance
+    };
+    res.json({ vehicle: enrichedVehicle, expenses, totals });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

@@ -243,10 +243,11 @@ router.get('/by-date', protect, adminOnly, async (req, res) => {
       return res.json({ date, count: 0, rows: [] });
     }
 
-    const users = await User.find({ _id: { $in: userIds } }).lean();
+    const [users, trackerDays] = await Promise.all([
+      User.find({ _id: { $in: userIds } }).select('-password -plainPassword').lean(),
+      TrackerDay.find({ date, userId: { $in: userIds } }).lean()
+    ]);
     const userMap = Object.fromEntries(users.map((u) => [String(u._id), u]));
-
-    const trackerDays = await TrackerDay.find({ date, userId: { $in: userIds } }).lean();
     const tdMap = Object.fromEntries(
       trackerDays.map((t) => [String(t.userId), normalizeTrackerDay(t)])
     );

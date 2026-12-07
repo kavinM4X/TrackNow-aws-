@@ -79,15 +79,17 @@ router.get('/stats', protect, async (req, res) => {
       return res.status(403).json({ error: 'User clients only' });
     }
     const visibleQuery = clientVisibleBatchQuery(req.user.id);
-    const totalBatches = await Batch.countDocuments(visibleQuery);
-    const agg = await Batch.aggregate([
-      { $match: { ...visibleQuery, userId: new mongoose.Types.ObjectId(req.user.id) } },
-      {
-        $group: {
-          _id: null,
-          totalKg: { $sum: { $ifNull: ['$goodSilkKg', '$quantityKg'] } }
+    const [totalBatches, agg] = await Promise.all([
+      Batch.countDocuments(visibleQuery),
+      Batch.aggregate([
+        { $match: { ...visibleQuery, userId: new mongoose.Types.ObjectId(req.user.id) } },
+        {
+          $group: {
+            _id: null,
+            totalKg: { $sum: { $ifNull: ['$goodSilkKg', '$quantityKg'] } }
+          }
         }
-      }
+      ])
     ]);
     res.json({
       totalBatches,

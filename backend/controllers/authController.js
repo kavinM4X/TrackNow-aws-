@@ -189,7 +189,7 @@ exports.login = async (req, res) => {
 // Get current user
 exports.getMe = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
+    const user = await User.findById(req.user.id).select('-password -plainPassword').lean();
 
     res.status(200).json({
       success: true,
@@ -222,7 +222,7 @@ exports.updateProfile = async (req, res) => {
   try {
     const { name, phone, email, address, farmDetails } = req.body;
 
-    const user = await User.findById(req.user.id);
+    const user = await User.findById(req.user.id).select('-password -plainPassword').lean();
 
     if (name) user.name = name;
     if (phone) user.phone = phone;

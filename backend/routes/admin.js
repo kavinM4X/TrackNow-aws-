@@ -501,8 +501,15 @@ function buildLogsQuery({ type, fromDate, toDate, userId, screen, search, role }
   if (screen && screen !== 'all') query.page = screen;
 
   if (search && search.trim()) {
-    const re = { $regex: search.trim(), $options: 'i' };
-    query.$or = [{ action: re }, { userName: re }, { page: re }];
+    const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = { $regex: escaped, $options: 'i' };
+    const searchOr = [{ action: re }, { userName: re }, { page: re }];
+    if (query.$or) {
+      query.$and = [{ $or: query.$or }, { $or: searchOr }];
+      delete query.$or;
+    } else {
+      query.$or = searchOr;
+    }
   }
 
   if (fromDate || toDate) {
@@ -969,10 +976,10 @@ router.get('/bookings/:id', protect, adminOnly, async (req, res) => {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ error: 'Invalid booking ID' });
     }
-    const booking = await Booking.findById(req.params.id).populate('userId', 'name phone email');
+    const booking = await Booking.findById(req.params.id).populate('userId', 'name phone email').lean();
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
 
-    const marketRate = await MarketRate.findOne({ date: booking.date });
+    const marketRate = await MarketRate.findOne({ date: booking.date }).lean();
 
     res.json({ booking, user: booking.userId, marketRate });
   } catch (error) {
@@ -1033,53 +1040,70 @@ router.delete('/users/:id', protect, adminOnly, async (req, res) => {
       userAccountDeleted: false
     };
 
-    // Delete Harvest Batches
+    const tasks = [];
+
     if (purgeAll || deleteBatches) {
-      const bRes = await Batch.deleteMany({ $or: [{ userId: id }, { userName: user.name }] });
-      results.batchesDeleted = bRes.deletedCount || 0;
+      tasks.push(
+        Batch.deleteMany({ $or: [{ userId: id }, { userName: user.name }] }).then((r) => {
+          results.batchesDeleted = r.deletedCount || 0;
+        })
+      );
     }
 
-    // Delete Booking Orders
     if (purgeAll || deleteBookings) {
-      const bkRes = await Booking.deleteMany({ $or: [{ userId: id }, { userName: user.name }] });
-      results.bookingsDeleted = bkRes.deletedCount || 0;
+      tasks.push(
+        Booking.deleteMany({ $or: [{ userId: id }, { userName: user.name }] }).then((r) => {
+          results.bookingsDeleted = r.deletedCount || 0;
+        })
+      );
     }
 
-    // Delete Driver Expenses
     if (purgeAll || deleteExpenses) {
       const DriverExpense = require('../models/DriverExpense');
-      const expRes = await DriverExpense.deleteMany({ createdBy: id });
-      results.expensesDeleted = expRes.deletedCount || 0;
+      tasks.push(
+        DriverExpense.deleteMany({ createdBy: id }).then((r) => {
+          results.expensesDeleted = r.deletedCount || 0;
+        })
+      );
     }
 
-    // Delete Driver Parties & Batches
     if (purgeAll || deleteParties) {
       const DriverParty = require('../models/DriverParty');
       const DriverPartyBatch = require('../models/DriverPartyBatch');
-      const pRes = await DriverParty.deleteMany({ createdBy: id });
-      const pbRes = await DriverPartyBatch.deleteMany({ $or: [{ driverId: id }, { userId: id }] });
-      results.partiesDeleted = (pRes.deletedCount || 0) + (pbRes.deletedCount || 0);
+      tasks.push(
+        Promise.all([
+          DriverParty.deleteMany({ createdBy: id }),
+          DriverPartyBatch.deleteMany({ $or: [{ driverId: id }, { userId: id }] })
+        ]).then(([pRes, pbRes]) => {
+          results.partiesDeleted = (pRes.deletedCount || 0) + (pbRes.deletedCount || 0);
+        })
+      );
     }
 
-    // Delete Tracker Configs & Days
     if (purgeAll) {
       const TrackerConfig = require('../models/TrackerConfig');
       const TrackerDay = require('../models/TrackerDay');
-      await TrackerConfig.deleteMany({ userId: id });
-      await TrackerDay.deleteMany({ userId: id });
+      tasks.push(TrackerConfig.deleteMany({ userId: id }));
+      tasks.push(TrackerDay.deleteMany({ userId: id }));
     }
 
-    // Delete Activity Logs
     if (purgeAll || deleteLogs) {
-      const logRes = await Log.deleteMany({ $or: [{ userId: id }, { userName: user.name }] });
-      results.logsDeleted = logRes.deletedCount || 0;
+      tasks.push(
+        Log.deleteMany({ $or: [{ userId: id }, { userName: user.name }] }).then((r) => {
+          results.logsDeleted = r.deletedCount || 0;
+        })
+      );
     }
 
-    // Delete User Account
     if (purgeAll || deleteUserAccount) {
-      await User.findByIdAndDelete(id);
-      results.userAccountDeleted = true;
+      tasks.push(
+        User.findByIdAndDelete(id).then(() => {
+          results.userAccountDeleted = true;
+        })
+      );
     }
+
+    await Promise.all(tasks);
 
     // Log the administrative action
     await Log.create({
