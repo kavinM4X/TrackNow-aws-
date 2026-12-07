@@ -15,7 +15,7 @@ COPY frontend-admin/package*.json ./
 RUN npm ci
 COPY frontend-admin/ ./
 ARG VITE_API_URL=/api
-ARG VITE_CLIENT_APP_URL=https://app.yourdomain.com
+ARG VITE_CLIENT_APP_URL=""
 ENV VITE_API_URL=$VITE_API_URL
 ENV VITE_CLIENT_APP_URL=$VITE_CLIENT_APP_URL
 RUN npm run build
@@ -35,9 +35,9 @@ COPY frontend-master-admin/package*.json ./
 RUN npm ci
 COPY frontend-master-admin/ ./
 ARG VITE_API_URL=/api
-ARG VITE_CLIENT_APP_URL=https://app.yourdomain.com
-ARG VITE_ADMIN_APP_URL=https://admin.yourdomain.com
-ARG VITE_DRIVER_APP_URL=https://driver.yourdomain.com
+ARG VITE_CLIENT_APP_URL=""
+ARG VITE_ADMIN_APP_URL=""
+ARG VITE_DRIVER_APP_URL=""
 ENV VITE_API_URL=$VITE_API_URL
 ENV VITE_CLIENT_APP_URL=$VITE_CLIENT_APP_URL
 ENV VITE_ADMIN_APP_URL=$VITE_ADMIN_APP_URL
@@ -46,7 +46,7 @@ RUN npm run build
 
 FROM nginx:1.27-alpine
 RUN rm -f /etc/nginx/conf.d/default.conf
-COPY nginx/nginx.conf /etc/nginx/conf.d/tracknow.conf
+COPY nginx/tracknow.conf.template /etc/nginx/templates/tracknow.conf.template
 COPY --from=build-client /app/dist /usr/share/nginx/html/client
 COPY --from=build-admin /app/dist /usr/share/nginx/html/admin
 COPY --from=build-driver /app/dist /usr/share/nginx/html/driver

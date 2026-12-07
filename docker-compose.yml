@@ -28,13 +28,19 @@ services:
       dockerfile: nginx/Dockerfile
       args:
         VITE_API_URL: ${VITE_API_URL:-/api}
-        VITE_CLIENT_APP_URL: ${VITE_CLIENT_APP_URL:-https://app.yourdomain.com}
-        VITE_ADMIN_APP_URL: ${VITE_ADMIN_APP_URL:-https://admin.yourdomain.com}
-        VITE_DRIVER_APP_URL: ${VITE_DRIVER_APP_URL:-https://driver.yourdomain.com}
+        VITE_CLIENT_APP_URL: ${VITE_CLIENT_APP_URL:-}
+        VITE_ADMIN_APP_URL: ${VITE_ADMIN_APP_URL:-}
+        VITE_DRIVER_APP_URL: ${VITE_DRIVER_APP_URL:-}
     container_name: tracknow-nginx
     restart: unless-stopped
     mem_limit: 256m
     cpus: 0.5
+    environment:
+      CLIENT_DOMAIN: ${CLIENT_DOMAIN:-_}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:-admin.local}
+      DRIVER_DOMAIN: ${DRIVER_DOMAIN:-driver.local}
+      MASTER_ADMIN_DOMAIN: ${MASTER_ADMIN_DOMAIN:-master.local}
+      NGINX_ENVSUBST_FILTER: CLIENT_DOMAIN|ADMIN_DOMAIN|DRIVER_DOMAIN|MASTER_ADMIN_DOMAIN
     ports:
       - "80:80"
       - "443:443"

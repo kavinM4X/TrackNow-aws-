@@ -9,7 +9,6 @@ RUN npm ci --omit=dev
 # Copy backend source
 COPY app.js server.js db.js seedAdmin.js ./
 COPY controllers ./controllers
-COPY db ./db
 COPY jobs ./jobs
 COPY middleware ./middleware
 COPY models ./models

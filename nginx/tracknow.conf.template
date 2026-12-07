@@ -8,11 +8,10 @@ gzip_vary on;
 gzip_min_length 1024;
 gzip_types text/plain text/css application/json application/javascript text/xml application/xml application/xml+rss text/javascript image/svg+xml;
 
-# Shared API proxy snippet (via map/upstream)
-# Client App (default server on port 80 — replace server_name with your domain)
+# Client App (default server on port 80)
 server {
     listen 80 default_server;
-    server_name app.yourdomain.com _;
+    server_name ${CLIENT_DOMAIN} _;
 
     root /usr/share/nginx/html/client;
     index index.html;
@@ -42,7 +41,7 @@ server {
 # Admin Portal
 server {
     listen 80;
-    server_name admin.yourdomain.com;
+    server_name ${ADMIN_DOMAIN};
 
     root /usr/share/nginx/html/admin;
     index index.html;
@@ -66,7 +65,7 @@ server {
 # Driver Portal
 server {
     listen 80;
-    server_name driver.yourdomain.com;
+    server_name ${DRIVER_DOMAIN};
 
     root /usr/share/nginx/html/driver;
     index index.html;
@@ -90,7 +89,7 @@ server {
 # Master Admin Portal
 server {
     listen 80;
-    server_name master.yourdomain.com;
+    server_name ${MASTER_ADMIN_DOMAIN};
 
     root /usr/share/nginx/html/master-admin;
     index index.html;
