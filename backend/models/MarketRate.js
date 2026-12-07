@@ -27,6 +27,5 @@ const marketRateSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
-marketRateSchema.index({ date: -1 });
-
+// Note: `date` already has `unique: true` above, which creates an index usable in both directions.
 module.exports = mongoose.model('MarketRate', marketRateSchema);

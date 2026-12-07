@@ -60,12 +60,23 @@ router.get('/upcoming', protect, async (req, res) => {
 });
 
 // GET /api/bookings/my (auth required, for logged-in user)
+const { parsePagination, setPaginationHeaders } = require('../utils/pagination');
 router.get('/my', protect, async (req, res) => {
   try {
-    const bookings = await Booking.find({ userId: req.user._id })
-      .sort({ date: -1 })
-      .limit(50)
-      .lean();
+    const { page, limit, skip } = parsePagination(req.query, {
+      defaultLimit: 50,
+      maxLimit: 100,
+      fallbackLimit: 50
+    });
+    const [total, bookings] = await Promise.all([
+      Booking.countDocuments({ userId: req.user._id }),
+      Booking.find({ userId: req.user._id })
+        .sort({ date: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean()
+    ]);
+    setPaginationHeaders(res, { total, page, limit });
     res.json(bookings);
   } catch (error) {
     res.status(500).json({ error: error.message });

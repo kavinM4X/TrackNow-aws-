@@ -22,5 +22,7 @@ const driverPartySchema = new mongoose.Schema(
 );
 
 driverPartySchema.index({ driverUserId: 1, assignedDate: 1, city: 1 });
+driverPartySchema.index({ driverUserId: 1, name: 1 });
+driverPartySchema.index({ clientUserId: 1 });
 
 module.exports = mongoose.model('DriverParty', driverPartySchema);

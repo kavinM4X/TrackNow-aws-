@@ -37,7 +37,7 @@ const vehicleRentalSessionSchema = new mongoose.Schema(
     rentalAmount: { type: Number, required: true },
     expiryHours: { type: Number, enum: [6, 8, 10], default: 8 },
     expiresAt: { type: Date, required: true },
-    token: { type: String, required: true, unique: true, index: true },
+    token: { type: String, required: true, unique: true },
     status: {
       type: String,
       enum: ['pending', 'submitted', 'expired'],

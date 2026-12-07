@@ -24,4 +24,6 @@ const trackerConfigSchema = new mongoose.Schema({
   lastLocationAt: Date
 }, { timestamps: true });
 
+trackerConfigSchema.index({ isEnabled: 1 });
+
 module.exports = mongoose.model('TrackerConfig', trackerConfigSchema);

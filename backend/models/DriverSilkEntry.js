@@ -30,5 +30,8 @@ const driverSilkEntrySchema = new mongoose.Schema(
 driverSilkEntrySchema.index({ status: 1, date: 1 });
 driverSilkEntrySchema.index({ status: 1, createdAt: -1 });
 driverSilkEntrySchema.index({ vehicleId: 1, status: 1 });
+driverSilkEntrySchema.index({ vehicleId: 1, date: -1, createdAt: -1 });
+driverSilkEntrySchema.index({ partyId: 1, createdAt: -1 });
+driverSilkEntrySchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model('DriverSilkEntry', driverSilkEntrySchema);

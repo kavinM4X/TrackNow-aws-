@@ -228,15 +228,28 @@ const { adminRouter: userInviteAdmin } = require('./publicUserInvite');
 router.use('/user-invite', userInviteAdmin);
 
 const { decryptText } = require('../utils/crypto');
+const { parsePagination, setPaginationHeaders } = require('../utils/pagination');
 
 // GET /api/admin/users (admin only)
 router.get('/users', protect, adminOnly, async (req, res) => {
   try {
-    // Fetch all user accounts including admins, drivers, clients, and staff
-    const users = await User.find({})
-      .sort({ createdAt: -1 })
-      .select('-password')
-      .lean();
+    const { hasExplicit, page, limit, skip } = parsePagination(req.query, {
+      defaultLimit: 50,
+      maxLimit: 100,
+      fallbackLimit: 500
+    });
+
+    const [total, users] = await Promise.all([
+      User.countDocuments({}),
+      User.find({})
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .select('-password')
+        .lean()
+    ]);
+
+    setPaginationHeaders(res, { total, page, limit });
 
     const enriched = users.map((u) => {
       let plain = u.plainPassword ? decryptText(u.plainPassword) : null;
@@ -511,18 +524,27 @@ router.get('/logs', protect, adminOnly, async (req, res) => {
     const { type, fromDate, toDate, page = 1, limit = 50, userId, screen, search, role } = req.query;
     const query = buildLogsQuery({ type, fromDate, toDate, userId, screen, search, role });
 
-    const lim = Number(limit) || 50;
-    const pg = Number(page) || 1;
-    const total = await Log.countDocuments(query);
-    const logs = await Log.find(query)
-      .sort({ timestamp: -1 })
-      .skip((pg - 1) * lim)
-      .limit(lim);
+    const { hasExplicit, page: pg, limit: lim, skip } = parsePagination(req.query, {
+      defaultLimit: 50,
+      maxLimit: 100,
+      fallbackLimit: 50
+    });
+    const [total, logs] = await Promise.all([
+      Log.countDocuments(query),
+      Log.find(query)
+        .sort({ timestamp: -1 })
+        .skip(skip)
+        .limit(lim)
+        .lean()
+    ]);
+
+    setPaginationHeaders(res, { total, page: pg, limit: lim });
 
     res.json({
       logs,
       total,
       page: pg,
+      limit: lim,
       totalPages: Math.max(1, Math.ceil(total / lim))
     });
   } catch (error) {
@@ -578,9 +600,29 @@ router.get('/batches/history', protect, adminOnly, async (req, res) => {
     const q = {};
     if (userId) q.userId = new mongoose.Types.ObjectId(String(userId));
     if (location && location !== 'all') q.location = location;
+    if (fromDate || toDate) {
+      q.date = {};
+      if (fromDate) q.date.$gte = String(fromDate);
+      if (toDate) q.date.$lte = String(toDate);
+    }
 
-    let rows = await Batch.find(q).sort({ date: -1, createdAt: -1 }).lean();
-    rows = rows.map(enrichHistoryBatch).filter((r) => r.date);
+    const { hasExplicit, page, limit, skip } = parsePagination(req.query, {
+      defaultLimit: 50,
+      maxLimit: 100,
+      fallbackLimit: 500
+    });
+
+    const batchQuery = Batch.find(q).sort({ date: -1, createdAt: -1 });
+    if (exportType !== 'csv' && !(search && String(search).trim())) {
+      batchQuery.skip(skip).limit(limit);
+    }
+
+    const [rawRows, users] = await Promise.all([
+      batchQuery.lean(),
+      User.find({ role: 'user' }).select('name').sort({ name: 1 }).lean()
+    ]);
+
+    let rows = rawRows.map(enrichHistoryBatch).filter((r) => r.date);
 
     if (fromDate) rows = rows.filter((r) => r.date >= fromDate);
     if (toDate) rows = rows.filter((r) => r.date <= toDate);
@@ -592,10 +634,12 @@ router.get('/batches/history', protect, adminOnly, async (req, res) => {
           (r.location || '').toLowerCase().includes(s) ||
           (r.date || '').includes(s)
       );
+      if (exportType !== 'csv' && hasExplicit) {
+        rows = rows.slice(skip, skip + limit);
+      }
     }
 
     const summary = sumHistory(rows);
-    const users = await User.find({ role: 'user' }).select('name').sort({ name: 1 }).lean();
 
     if (exportType === 'csv') {
       const csv = toCsv(rows);
@@ -607,7 +651,8 @@ router.get('/batches/history', protect, adminOnly, async (req, res) => {
     res.json({
       rows,
       summary,
-      users: users.map((u) => ({ _id: String(u._id), name: u.name }))
+      users: users.map((u) => ({ _id: String(u._id), name: u.name })),
+      ...(hasExplicit ? { page, limit } : {})
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -806,32 +851,51 @@ router.get('/bookings', protect, adminOnly, async (req, res) => {
     if (userId) q.userId = userId;
     if (status && status !== 'all') q.status = status;
 
-    let bookings = await Booking.find(q)
-      .sort({ date: -1, createdAt: -1 })
-      .lean();
+    const { hasExplicit, page, limit, skip } = parsePagination(req.query, {
+      defaultLimit: 50,
+      maxLimit: 100,
+      fallbackLimit: 500
+    });
 
-    if (search) {
-      const term = String(search).toLowerCase();
+    const bookingQuery = Booking.find(q).sort({ date: -1, createdAt: -1 });
+    if (!(search && String(search).trim())) {
+      bookingQuery.skip(skip).limit(limit);
+    }
+
+    const [rawBookings, statusAgg] = await Promise.all([
+      bookingQuery.lean(),
+      Booking.aggregate([
+        { $group: { _id: '$status', count: { $sum: 1 } } }
+      ])
+    ]);
+
+    let bookings = rawBookings;
+    if (search && String(search).trim()) {
+      const term = String(search).trim().toLowerCase();
       bookings = bookings.filter(
         (b) =>
           (b.userName && b.userName.toLowerCase().includes(term)) ||
           (b.date && b.date.includes(term)) ||
           (b.location && b.location.toLowerCase().includes(term))
       );
+      if (hasExplicit) {
+        bookings = bookings.slice(skip, skip + limit);
+      }
     }
 
-    const [all, pending, confirmed, completed, cancelled] = await Promise.all([
-      Booking.countDocuments({}),
-      Booking.countDocuments({ status: 'pending' }),
-      Booking.countDocuments({ status: 'confirmed' }),
-      Booking.countDocuments({ status: 'completed' }),
-      Booking.countDocuments({ status: 'cancelled' })
-    ]);
+    const counts = { all: 0, pending: 0, confirmed: 0, completed: 0, cancelled: 0 };
+    for (const row of statusAgg) {
+      counts.all += row.count;
+      if (row._id && Object.prototype.hasOwnProperty.call(counts, row._id)) {
+        counts[row._id] = row.count;
+      }
+    }
 
     res.set('Cache-Control', 'no-store');
     res.json({
       bookings,
-      counts: { all, pending, confirmed, completed, cancelled }
+      counts,
+      ...(hasExplicit ? { page, limit } : {})
     });
   } catch (error) {
     console.error('GET /admin/bookings error:', error);

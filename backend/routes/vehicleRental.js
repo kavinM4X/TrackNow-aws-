@@ -108,12 +108,24 @@ router.post('/', protect, adminOnly, async (req, res) => {
   }
 });
 
+const { parsePagination, setPaginationHeaders } = require('../utils/pagination');
+
 router.get('/', protect, adminOnly, async (req, res) => {
   try {
-    const sessions = await VehicleRentalSession.find({})
-      .sort({ createdAt: -1 })
-      .limit(50)
-      .lean();
+    const { page, limit, skip } = parsePagination(req.query, {
+      defaultLimit: 50,
+      maxLimit: 100,
+      fallbackLimit: 50
+    });
+    const [total, sessions] = await Promise.all([
+      VehicleRentalSession.countDocuments({}),
+      VehicleRentalSession.find({})
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean()
+    ]);
+    setPaginationHeaders(res, { total, page, limit });
     res.json(sessions.map(sessionPayload));
   } catch (error) {
     res.status(500).json({ error: error.message });

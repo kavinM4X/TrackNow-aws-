@@ -107,10 +107,21 @@ adminRouter.get('/driver-users', protect, adminOnly, async (req, res) => {
   }
 });
 
+const { parsePagination, setPaginationHeaders } = require('../utils/pagination');
+
 // ——— Vehicles ———
 adminRouter.get('/vehicles', protect, adminOnly, async (req, res) => {
   try {
-    const list = await DriverVehicle.find().sort({ vehicleNumber: 1 }).lean();
+    const { page, limit, skip } = parsePagination(req.query, {
+      defaultLimit: 50,
+      maxLimit: 100,
+      fallbackLimit: 200
+    });
+    const [total, list] = await Promise.all([
+      DriverVehicle.countDocuments(),
+      DriverVehicle.find().sort({ vehicleNumber: 1 }).skip(skip).limit(limit).lean()
+    ]);
+    setPaginationHeaders(res, { total, page, limit });
     const enriched = await enrichVehiclesBatch(list);
     res.json(enriched);
   } catch (e) {
@@ -891,14 +902,25 @@ adminRouter.get('/entries', protect, adminOnly, async (req, res) => {
   try {
     const filter = {};
     if (req.query.status) filter.status = req.query.status;
-    const entries = await DriverSilkEntry.find(filter)
-      .populate('vehicleId', 'vehicleNumber driverName')
-      .populate('partyId', 'name phone village clientUserId')
-      .populate('clientUserId', 'name')
-      .populate('submittedBy', 'name')
-      .sort({ createdAt: -1 })
-      .lean();
+    const { page, limit, skip } = parsePagination(req.query, {
+      defaultLimit: 50,
+      maxLimit: 100,
+      fallbackLimit: 200
+    });
+    const [total, entries] = await Promise.all([
+      DriverSilkEntry.countDocuments(filter),
+      DriverSilkEntry.find(filter)
+        .populate('vehicleId', 'vehicleNumber driverName')
+        .populate('partyId', 'name phone village clientUserId')
+        .populate('clientUserId', 'name')
+        .populate('submittedBy', 'name')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean()
+    ]);
 
+    setPaginationHeaders(res, { total, page, limit });
     res.json(entries);
   } catch (e) {
     res.status(500).json({ error: e.message });
