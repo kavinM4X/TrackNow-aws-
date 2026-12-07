@@ -1,0 +1,54 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: tracknow-backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env.production
+    expose:
+      - "5000"
+    volumes:
+      - backend_backups:/app/backups
+    networks:
+      - tracknow_internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5000/api/health/live || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_CLIENT_APP_URL: ${VITE_CLIENT_APP_URL:-https://app.yourdomain.com}
+        VITE_ADMIN_APP_URL: ${VITE_ADMIN_APP_URL:-https://admin.yourdomain.com}
+        VITE_DRIVER_APP_URL: ${VITE_DRIVER_APP_URL:-https://driver.yourdomain.com}
+    container_name: tracknow-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - tracknow_internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/nginx-health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  backend_backups:
+
+networks:
+  tracknow_internal:
+    driver: bridge

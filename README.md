@@ -2,16 +2,17 @@
 
 A full-stack **MERN** application for managing silk production, bookings, market rates, batch settlements, vehicle rental workflows, and GPS tracking — with separate **farmer (client)** and **admin** web apps.
 
-**Live deployment**
+**Production Architecture (AWS EC2 + Docker + Nginx)**
 
-| App | Host | URL |
-|-----|------|-----|
-| Client | Netlify | https://tracknow-client.netlify.app |
-| Admin | Netlify | https://tracknow-admin.netlify.app |
-| Driver | Netlify | https://tracknow-driver.netlify.app |
-| API | Netlify (Functions) | https://tracknow-backend.netlify.app |
-
-All components are hosted on Netlify; point `VITE_API_URL` at the Netlify API. Guides: [DEPLOY_NETLIFY.md](./DEPLOY_NETLIFY.md), [DEPLOY_NETLIFY_API.md](./DEPLOY_NETLIFY_API.md)
+| Component | Service | Routing / Port |
+|-----------|---------|----------------|
+| Reverse Proxy & Static Frontends | Nginx (`nginx/nginx.conf`) | Ports `80` / `443` |
+| Client App (`frontend-client`) | Static SPA via Nginx | `https://app.yourdomain.com` |
+| Admin App (`frontend-admin`) | Static SPA via Nginx | `https://admin.yourdomain.com` |
+| Driver App (`frontend-driver`) | Static SPA via Nginx | `https://driver.yourdomain.com` |
+| Master Admin (`frontend-master-admin`) | Static SPA via Nginx | `https://master.yourdomain.com` |
+| API (`backend`) | Node.js + Express (`backend/server.js`) | Internal `127.0.0.1:5000` (proxied at `/api/*`) |
+| Database | MongoDB Atlas | External TLS (`MONGODB_URI`) |
 
 ---
 
@@ -55,25 +56,25 @@ TrackNow/
 │   ├── routes/
 │   ├── middleware/
 │   ├── utils/
-│   ├── netlify/
-│   │   └── functions/api.js   # Netlify serverless handler
-│   ├── netlify.toml
+│   ├── Dockerfile
 │   └── .env.example
 ├── frontend-client/           # Farmer PWA (Vite + React)
 │   ├── public/                # sw.js, manifest, icons
-│   ├── src/
-│   └── netlify.toml
+│   └── src/
 ├── frontend-admin/            # Admin dashboard (Vite + React)
 │   ├── public/
-│   ├── src/
-│   └── netlify.toml
+│   └── src/
 ├── frontend-driver/           # Driver app (Vite + React)
-│   ├── src/
-│   └── netlify.toml
-├── DEPLOY_NETLIFY.md          # Three frontend sites on Netlify
-├── DEPLOY_NETLIFY_API.md      # API on Netlify Functions
-├── MIGRATE_RENDER_TO_NETLIFY.md
-├── MOBILE_ANDROID.md          # PWA install notes
+│   └── src/
+├── frontend-master-admin/     # Master Admin portal (Vite + React)
+│   └── src/
+├── client-mobile-app/         # Mobile / Expo app
+├── master-authenticator-app/  # Authenticator app
+├── nginx/
+│   ├── Dockerfile
+│   └── nginx.conf
+├── docker-compose.yml
+├── .env.production.example
 ├── package.json               # Root scripts (dev all apps)
 └── README.md
 ```
@@ -84,10 +85,10 @@ TrackNow/
 
 | Layer | Technologies |
 |-------|----------------|
-| **Backend** | Node.js, Express, MongoDB Atlas, Mongoose, JWT, bcryptjs, CORS, serverless-http (Netlify) |
+| **Backend** | Node.js, Express, MongoDB Atlas, Mongoose, JWT, bcryptjs, CORS |
 | **Client / Admin** | React 18, Vite, React Router, Axios, CSS Modules |
 | **Admin charts** | Recharts |
-| **Hosting** | Netlify (2 frontends + 1 API site), MongoDB Atlas |
+| **Hosting** | AWS EC2 (Docker Compose + Nginx), MongoDB Atlas |
 
 ---
 
@@ -130,39 +131,29 @@ MONGODB_URI=mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/tracknow?retryWrites
 JWT_SECRET=your_long_random_secret
 
 # Public links built by API (registration, driver rental)
-FRONTEND_CLIENT_URL=http://localhost:5173
+FRONTEND_CLIENT_URL=https://app.yourdomain.com
 
 # Comma-separated allowed origins
-CORS_ORIGIN=http://localhost:5173,http://localhost:5174
+CORS_ORIGIN=https://app.yourdomain.com,https://admin.yourdomain.com,https://driver.yourdomain.com,https://master.yourdomain.com
 ```
-
-**Production (Netlify API site)** — also set:
-
-- `FRONTEND_CLIENT_URL` → `https://tracknow-client.netlify.app`
-- `CORS_ORIGIN` → client + admin Netlify URLs + localhost ports
-- `BACKUP_ENABLED=false` (optional on serverless)
-
-Mark **only** `MONGODB_URI` and `JWT_SECRET` as secrets in the Netlify UI.
 
 ### Client (`frontend-client/.env`)
 
 ```env
-# Omit for local dev — Vite proxies /api to localhost:5000
-# VITE_API_URL=http://localhost:5000/api
-VITE_API_URL=https://tracknow-backend.netlify.app/api
+VITE_API_URL=/api
 ```
 
 ### Admin (`frontend-admin/.env`)
 
 ```env
-VITE_API_URL=https://tracknow-backend.netlify.app/api
-VITE_CLIENT_APP_URL=https://tracknow-client.netlify.app
+VITE_API_URL=/api
+VITE_CLIENT_APP_URL=https://app.yourdomain.com
 ```
 
 ### Driver (`frontend-driver/.env`)
 
 ```env
-VITE_API_URL=https://tracknow-backend.netlify.app/api
+VITE_API_URL=/api
 ```
 
 ---
@@ -249,7 +240,7 @@ Default credentials are defined in the seed script / `.env.example` comments.
 
 ## API overview
 
-Base URL (production): `https://tracknow-backend.netlify.app/api`
+Base URL (same-origin via Nginx): `/api`
 
 ### Health
 
@@ -293,21 +284,16 @@ GET/PATCH/POST  /api/public/vehicle-rental/:token
 
 ---
 
-## Production build
+## Production deployment (AWS EC2 + Docker Compose)
+
+1. Copy `backend/.env.example` to `backend/.env.production` and fill in your MongoDB Atlas `MONGODB_URI`, `JWT_SECRET`, `FRONTEND_CLIENT_URL`, and `CORS_ORIGIN`.
+2. Copy `.env.production.example` to `.env.production` at the repo root and set your domain URLs.
+3. Update `server_name` in `nginx/nginx.conf` to match your domains.
+4. Run:
 
 ```bash
-npm run build:client
-npm run build:admin
-cd backend && npm install
+docker compose --env-file .env.production up -d --build
 ```
-
-Deploy guides:
-
-- **API on Vercel (backend only):** [DEPLOY_VERCEL.md](./DEPLOY_VERCEL.md)
-- **Netlify frontends:** [DEPLOY_NETLIFY.md](./DEPLOY_NETLIFY.md)
-- **Netlify API:** [DEPLOY_NETLIFY_API.md](./DEPLOY_NETLIFY_API.md)
-- **Render → Netlify:** [MIGRATE_RENDER_TO_NETLIFY.md](./MIGRATE_RENDER_TO_NETLIFY.md)
-- **Android install:** [MOBILE_ANDROID.md](./MOBILE_ANDROID.md)
 
 ---
 
@@ -317,7 +303,7 @@ Deploy guides:
 
 - Confirm Atlas IP allowlist (or `0.0.0.0/0` for dev)
 - URL-encode special characters in the password
-- Check `MONGODB_URI` in `backend/.env` or Netlify env
+- Check `MONGODB_URI` in `backend/.env.production`
 
 ### CORS error
 

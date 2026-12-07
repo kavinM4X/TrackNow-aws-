@@ -1,10 +1,8 @@
-/** Client app base for public links (registration, driver portal). Baked in at build time. */
-const PRODUCTION_CLIENT = 'https://tracknow-client.netlify.app';
-
+/** Client app base for public links (registration, driver portal). Configured via VITE_CLIENT_APP_URL. */
 export function getClientAppBase() {
   const fromEnv = import.meta.env.VITE_CLIENT_APP_URL?.trim();
   if (fromEnv) return fromEnv.replace(/\/$/, '');
-  if (import.meta.env.PROD) return PRODUCTION_CLIENT;
+  if (import.meta.env.PROD && typeof window !== 'undefined') return window.location.origin;
   return 'http://localhost:5173';
 }
 

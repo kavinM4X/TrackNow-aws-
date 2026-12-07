@@ -14,6 +14,9 @@ dotenv.config();
 
 const app = express();
 
+// Trust first proxy (Nginx reverse proxy in Docker/EC2) for accurate client IP & rate limiting
+app.set('trust proxy', 1);
+
 // Real-time Latency & Telemetry Metrics Collector
 app.use(metricsCollector);
 
@@ -95,7 +98,7 @@ function rootPayload() {
   };
 }
 
-/** No database — must run before DB middleware (Vercel preview opens `/`) */
+/** No database — must run before DB middleware */
 app.get('/', (req, res) => res.json(rootPayload()));
 app.get('/api', (req, res) => res.json(rootPayload()));
 
@@ -200,10 +203,8 @@ async function initApp() {
     const n = await expireStaleTrackerDays();
     if (n > 0) console.log(`Auto-disabled ${n} expired tracker(s)`);
 
-    if (!process.env.NETLIFY && !process.env.VERCEL) {
-      const { startMonthlyBackupScheduler } = require('./jobs/scheduleMonthlyBackup');
-      startMonthlyBackupScheduler();
-    }
+    const { startMonthlyBackupScheduler } = require('./jobs/scheduleMonthlyBackup');
+    startMonthlyBackupScheduler();
   })();
 
   return initPromise;
@@ -219,8 +220,8 @@ app.use(async (req, res, next) => {
       error: 'Database unavailable',
       message: err.message,
       hint: !process.env.MONGODB_URI
-        ? 'Set MONGODB_URI in Vercel Environment Variables'
-        : 'Check MongoDB Atlas Network Access (0.0.0.0/0)'
+        ? 'Set MONGODB_URI in environment variables'
+        : 'Check MongoDB Atlas Network Access (EC2 IP allowlist)'
     });
   }
 });

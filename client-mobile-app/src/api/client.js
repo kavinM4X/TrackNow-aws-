@@ -5,11 +5,10 @@ import storage from '../utils/storage';
 const TOKEN_KEY = 'tracknow_token';
 const USER_KEY = 'tracknow_user';
 
-// Determine appropriate API base URL
-let defaultBaseURL = 'https://tracknow-backend-api.onrender.com/api';
-if (Platform.OS === 'web' && typeof window !== 'undefined') {
-  defaultBaseURL = window.location.origin.includes('localhost') ? '/api' : 'https://tracknow-backend-api.onrender.com/api';
-}
+// Determine appropriate API base URL (web uses Nginx /api proxy; native uses absolute EXPO_PUBLIC_API_URL)
+const nativeApiUrl = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:5000/api';
+const webApiUrl = import.meta.env?.VITE_API_URL || '/api';
+const defaultBaseURL = Platform.OS === 'web' ? webApiUrl : nativeApiUrl;
 
 const api = axios.create({
   baseURL: defaultBaseURL,

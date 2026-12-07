@@ -1489,7 +1489,7 @@ const UserManagement = () => {
                 marginBottom: '1rem',
                 lineHeight: 1.4
               }}>
-                ⭐ <strong>TrackNow Admin Console Access</strong>: This Admin will be able to log in directly at <strong>http://localhost:5174/admin/login</strong> using their registered <strong>Phone Number & Password</strong>.
+                ⭐ <strong>TrackNow Admin Console Access</strong>: This Admin will be able to log in directly at <strong>{`${(import.meta.env.VITE_ADMIN_APP_URL || 'http://localhost:5174').replace(/\/$/, '')}/admin/login`}</strong> using their registered <strong>Phone Number & Password</strong>.
               </div>
             )}
 

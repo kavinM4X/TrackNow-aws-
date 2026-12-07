@@ -54,7 +54,7 @@ const Sidebar = () => {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           <a 
-            href="http://localhost:5174" 
+            href={import.meta.env.VITE_ADMIN_APP_URL || 'http://localhost:5174'} 
             target="_blank" 
             rel="noreferrer"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-muted)', textDecoration: 'none', fontSize: '0.825rem', padding: '0.4rem 0.6rem', borderRadius: '6px', background: 'rgba(255,255,255,0.03)' }}
@@ -63,7 +63,7 @@ const Sidebar = () => {
             <ExternalLink size={12} />
           </a>
           <a 
-            href="http://localhost:5173" 
+            href={import.meta.env.VITE_CLIENT_APP_URL || 'http://localhost:5173'} 
             target="_blank" 
             rel="noreferrer"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-muted)', textDecoration: 'none', fontSize: '0.825rem', padding: '0.4rem 0.6rem', borderRadius: '6px', background: 'rgba(255,255,255,0.03)' }}
@@ -72,7 +72,7 @@ const Sidebar = () => {
             <ExternalLink size={12} />
           </a>
           <a 
-            href="http://localhost:5175" 
+            href={import.meta.env.VITE_DRIVER_APP_URL || 'http://localhost:5175'} 
             target="_blank" 
             rel="noreferrer"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-muted)', textDecoration: 'none', fontSize: '0.825rem', padding: '0.4rem 0.6rem', borderRadius: '6px', background: 'rgba(255,255,255,0.03)' }}

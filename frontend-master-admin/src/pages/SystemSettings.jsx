@@ -16,7 +16,7 @@ const SystemSettings = () => {
   const [testResult, setTestResult] = useState(null);
   const [backupStatus, setBackupStatus] = useState('');
 
-  const apiUrl = import.meta.env.VITE_API_URL || 'https://tracknow-backend-api.onrender.com/api';
+  const apiUrl = import.meta.env.VITE_API_URL || '/api';
 
   const testApiHealth = async () => {
     setTesting(true);

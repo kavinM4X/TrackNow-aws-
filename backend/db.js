@@ -26,7 +26,7 @@ async function connectDB() {
       console.error('MongoDB Connection Error:', err.message);
       if (mongoUri.includes('mongodb+srv')) {
         console.error(
-          'Atlas tip: check IP whitelist (0.0.0.0/0 for Netlify), username/password, and database name.'
+          'Atlas tip: check IP allowlist (add EC2 public/Elastic IP), username/password, and database name.'
         );
       }
       throw err;

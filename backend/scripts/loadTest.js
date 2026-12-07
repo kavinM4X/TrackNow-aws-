@@ -13,7 +13,7 @@ const https = require('https');
 
 const API_HOST = process.env.API_HOST || 'localhost';
 const API_PORT = Number(process.env.API_PORT) || 5000;
-const IS_HTTPS = API_PORT === 443 || API_HOST.includes('onrender.com');
+const IS_HTTPS = API_PORT === 443 || process.env.API_HTTPS === 'true';
 const client = IS_HTTPS ? https : http;
 
 const CONCURRENT_USERS = Number(process.env.CONCURRENT_USERS) || 50;
