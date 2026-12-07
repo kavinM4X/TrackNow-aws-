@@ -1,0 +1,41 @@
+{
+  "title": "MongoDB Monitoring (Application-Side Driver Metrics)",
+  "description": "Measures Mongoose/MongoDB driver command latency and counts from the TrackNow backend. Does not directly measure MongoDB Atlas server CPU or disk.",
+  "uid": "tracknow-mongodb-app",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "MongoDB Queries / sec",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [{ "expr": "sum(rate(tracknow_mongodb_queries_total[1m])) by (command)", "legendFormat": "{{command}}" }]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Average Query Latency (sec)",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [{ "expr": "sum(rate(tracknow_mongodb_query_duration_seconds_sum[5m])) / sum(rate(tracknow_mongodb_query_duration_seconds_count[5m]))", "legendFormat": "Avg Latency" }]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Slow Queries & Failed Queries / sec",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum(rate(tracknow_mongodb_slow_queries_total[5m]))", "legendFormat": "Slow Queries" },
+        { "expr": "sum(rate(tracknow_mongodb_failed_queries_total[5m]))", "legendFormat": "Failed Queries" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "MongoDB Queries per HTTP Request",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "targets": [{ "expr": "sum(rate(tracknow_mongodb_queries_total[5m])) / sum(rate(tracknow_http_requests_total[5m]))", "legendFormat": "Queries / HTTP Req" }]
+    }
+  ]
+}

@@ -5,8 +5,30 @@
  */
 
 const mongoose = require('mongoose');
-const { monitorEventLoopDelay, performance } = require('perf_hooks');
+const { monitorEventLoopDelay, performance } = require('node:perf_hooks');
 const { runWithRequestContext, getRequestDbStats, getDbMetrics } = require('../utils/dbMonitor');
+const { client, register } = require('../utils/promRegistry');
+
+const httpRequestsTotal = new client.Counter({
+  name: 'tracknow_http_requests_total',
+  help: 'Total HTTP requests handled by TrackNow API',
+  labelNames: ['method', 'route', 'status_code'],
+  registers: [register]
+});
+
+const httpRequestDurationSeconds = new client.Histogram({
+  name: 'tracknow_http_request_duration_seconds',
+  help: 'HTTP request duration in seconds',
+  labelNames: ['method', 'route', 'status_code'],
+  buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+  registers: [register]
+});
+
+const httpActiveRequests = new client.Gauge({
+  name: 'tracknow_http_active_requests',
+  help: 'Number of currently active HTTP requests',
+  registers: [register]
+});
 
 const eventLoopHistogram = monitorEventLoopDelay({ resolution: 10 });
 eventLoopHistogram.enable();
@@ -48,15 +70,39 @@ function calculatePercentiles(samples) {
 
 function metricsCollector(req, res, next) {
   const start = performance.now();
-  totalRequests++;
-
   const rawPath = `${req.baseUrl || ''}${req.path || ''}`;
   const normalized = normalizeRoute(rawPath);
   const routeKey = `${req.method} ${normalized}`;
 
+  if (normalized === '/metrics/prometheus') {
+    return next();
+  }
+
+  totalRequests++;
+  httpActiveRequests.inc();
+
   runWithRequestContext(routeKey, () => {
+    let settled = false;
+    res.on('close', () => {
+      if (!settled) {
+        settled = true;
+        httpActiveRequests.dec();
+      }
+    });
+
     res.on('finish', () => {
+      if (!settled) {
+        settled = true;
+        httpActiveRequests.dec();
+      }
       const durationMs = Math.round((performance.now() - start) * 100) / 100;
+      const statusStr = String(res.statusCode);
+      httpRequestsTotal.inc({ method: req.method, route: normalized, status_code: statusStr });
+      httpRequestDurationSeconds.observe(
+        { method: req.method, route: normalized, status_code: statusStr },
+        durationMs / 1000
+      );
+
       const dbStore = getRequestDbStats();
       const dbTimeMs = Math.round((dbStore?.dbTimeMs || 0) * 100) / 100;
       const appTimeMs = Math.max(0, Math.round((durationMs - dbTimeMs) * 100) / 100);
@@ -163,4 +209,4 @@ function getSystemMetrics() {
   };
 }
 
-module.exports = { metricsCollector, getSystemMetrics };
+module.exports = { metricsCollector, getSystemMetrics, promRegister: register };

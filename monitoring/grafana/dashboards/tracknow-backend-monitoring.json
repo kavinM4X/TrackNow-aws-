@@ -1,0 +1,57 @@
+{
+  "title": "TrackNow Backend Monitoring",
+  "uid": "tracknow-backend-api",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP Requests / sec",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 8 },
+      "targets": [{ "expr": "sum(rate(tracknow_http_requests_total[1m]))", "legendFormat": "RPS" }]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Response Latency (Avg / P95 / P99 sec)",
+      "gridPos": { "x": 8, "y": 0, "w": 16, "h": 8 },
+      "targets": [
+        { "expr": "sum(rate(tracknow_http_request_duration_seconds_sum[5m])) / sum(rate(tracknow_http_request_duration_seconds_count[5m]))", "legendFormat": "Avg" },
+        { "expr": "histogram_quantile(0.95, sum(rate(tracknow_http_request_duration_seconds_bucket[5m])) by (le))", "legendFormat": "P95" },
+        { "expr": "histogram_quantile(0.99, sum(rate(tracknow_http_request_duration_seconds_bucket[5m])) by (le))", "legendFormat": "P99" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "HTTP 4xx / 5xx Responses / sec",
+      "gridPos": { "x": 0, "y": 8, "w": 8, "h": 8 },
+      "targets": [
+        { "expr": "sum(rate(tracknow_http_requests_total{status_code=~\"4..\"}[5m]))", "legendFormat": "4xx" },
+        { "expr": "sum(rate(tracknow_http_requests_total{status_code=~\"5..\"}[5m]))", "legendFormat": "5xx" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Active Requests & Event Loop Lag (s)",
+      "gridPos": { "x": 8, "y": 8, "w": 8, "h": 8 },
+      "targets": [
+        { "expr": "tracknow_http_active_requests", "legendFormat": "Active" },
+        { "expr": "tracknow_nodejs_eventloop_lag_p99_seconds", "legendFormat": "Lag P99 (s)" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Node.js Heap & RSS Memory (MB)",
+      "gridPos": { "x": 16, "y": 8, "w": 8, "h": 8 },
+      "targets": [
+        { "expr": "tracknow_nodejs_heap_size_used_bytes / 1024 / 1024", "legendFormat": "Heap Used" },
+        { "expr": "tracknow_nodejs_process_resident_memory_bytes / 1024 / 1024", "legendFormat": "RSS" }
+      ]
+    }
+  ]
+}

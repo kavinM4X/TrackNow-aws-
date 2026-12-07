@@ -7,7 +7,7 @@ const { connectDB, mongoose } = require('./db');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const mongoSanitize = require('express-mongo-sanitize');
-const { metricsCollector, getSystemMetrics } = require('./middleware/metrics');
+const { metricsCollector, getSystemMetrics, promRegister } = require('./middleware/metrics');
 const { idempotencyMiddleware } = require('./middleware/idempotency');
 
 dotenv.config();
@@ -189,6 +189,16 @@ function metricsAuth(req, res, next) {
   });
 }
 app.get('/api/metrics', metricsAuth, (req, res) => res.json(getSystemMetrics()));
+
+// 4. Internal Prometheus Exposition Endpoint (scraped over internal Docker network only; not routed by Nginx /api/)
+app.get('/metrics/prometheus', async (req, res) => {
+  try {
+    res.set('Content-Type', promRegister.contentType);
+    res.end(await promRegister.metrics());
+  } catch (err) {
+    res.status(500).end('Metrics error');
+  }
+});
 
 let initPromise = null;
 

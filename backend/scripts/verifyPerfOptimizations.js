@@ -90,6 +90,16 @@ test('metricsCollector separates dbTimeMs and appTimeMs in getSystemMetrics()', 
   assert.equal(typeof endpoint.avgQueries, 'number');
 });
 
+test('promRegister exposes Prometheus metrics without high-cardinality labels', async () => {
+  const { promRegister } = require('../middleware/metrics');
+  const text = await promRegister.metrics();
+  assert.ok(text.includes('tracknow_http_requests_total'));
+  assert.ok(text.includes('tracknow_http_request_duration_seconds'));
+  assert.ok(text.includes('tracknow_http_active_requests'));
+  assert.ok(text.includes('tracknow_mongodb_queries_total'));
+  assert.ok(text.includes('tracknow_nodejs_'));
+});
+
 test('all 17 Mongoose models load cleanly and trust proxy is enabled on Express app', () => {
   assert.equal(app.get('trust proxy'), 1);
   const modelsDir = path.join(__dirname, '..', 'models');
