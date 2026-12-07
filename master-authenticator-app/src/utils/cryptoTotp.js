@@ -1,40 +1,135 @@
-// Client-side TOTP & 6-Digit Daily User ID calculation utility
-const MASTER_SECRET = 
-  (typeof process !== 'undefined' && (process.env?.EXPO_PUBLIC_MASTER_SECRET || process.env?.VITE_MASTER_SECRET)) ||
-  'TRACKNOW_MASTER_SECRET_KEY_2026';
+// Client-side HMAC-SHA256 TOTP & 6-Digit Daily User ID utility
+// Matches backend/utils/authenticator.js exactly (no hardcoded secret fallback).
+
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-function simpleHmacSha256(key, message) {
-  let hash = 0;
-  const str = key + '_' + message;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = (hash << 5) - hash + char;
-    hash |= 0;
+function getConfiguredSecret() {
+  const fromVite = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_MASTER_SECRET : undefined;
+  const fromExpo =
+    typeof process !== 'undefined'
+      ? process.env?.EXPO_PUBLIC_MASTER_SECRET || process.env?.VITE_MASTER_SECRET
+      : undefined;
+  return fromVite || fromExpo || '';
+}
+
+// Pure-JS SHA-256 + RFC 2104 HMAC-SHA256 (works identically on Node, React Native, and Web)
+const K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+]);
+
+function utf8Bytes(str) {
+  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str);
+  return Uint8Array.from(Buffer.from(str, 'utf8'));
+}
+
+function rotr(x, n) {
+  return (x >>> n) | (x << (32 - n));
+}
+
+function sha256Bytes(msgBytes) {
+  const len = msgBytes.length;
+  const bitLen = len * 8;
+  const paddedLen = Math.ceil((len + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(msgBytes);
+  buf[len] = 0x80;
+
+  const view = new DataView(buf.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+
+      h = g; g = f; f = e; e = (d + temp1) >>> 0;
+      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+    }
+
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
   }
-  return Math.abs(hash);
+
+  const out = new Uint8Array(32);
+  const outView = new DataView(out.buffer);
+  [h0, h1, h2, h3, h4, h5, h6, h7].forEach((val, idx) => outView.setUint32(idx * 4, val, false));
+  return out;
+}
+
+export function hmacSha256Hex(secret, message) {
+  let keyBytes = utf8Bytes(secret);
+  if (keyBytes.length > 64) keyBytes = sha256Bytes(keyBytes);
+
+  const oKey = new Uint8Array(64);
+  const iKey = new Uint8Array(64);
+  for (let i = 0; i < 64; i++) {
+    const b = i < keyBytes.length ? keyBytes[i] : 0;
+    oKey[i] = b ^ 0x5c;
+    iKey[i] = b ^ 0x36;
+  }
+
+  const msgBytes = utf8Bytes(message);
+  const inner = new Uint8Array(64 + msgBytes.length);
+  inner.set(iKey);
+  inner.set(msgBytes, 64);
+  const innerHash = sha256Bytes(inner);
+
+  const outer = new Uint8Array(64 + 32);
+  outer.set(oKey);
+  outer.set(innerHash, 64);
+  const digest = sha256Bytes(outer);
+
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /**
- * Computes a 6-Digit Daily User ID (e.g. 763412)
- * Changes every 24 hours at 00:00 UTC/IST
+ * Computes a 6-Digit Daily User ID (matches backend/utils/authenticator.js)
  */
-export function getDailyUserId(secret = MASTER_SECRET, date = new Date()) {
+export function getDailyUserId(secret = getConfiguredSecret(), date = new Date()) {
+  if (!secret) return 'UNCONFIGURED';
   const dateStr = date.toISOString().split('T')[0];
-  const hashVal = simpleHmacSha256(secret, `USER_ID_${dateStr}`);
-  const num = (hashVal % 900000) + 100000; // 6-digit number 100000 - 999999
+  const hex = hmacSha256Hex(secret, `USER_ID_${dateStr}`);
+  const hashVal = parseInt(hex.slice(0, 12), 16);
+  const num = (hashVal % 900000) + 100000;
   return String(num);
 }
 
-export function getAuthenticatorCode(secret = MASTER_SECRET, timestampMs = Date.now()) {
+/**
+ * Computes the 60-second 5-character Alphanumeric TOTP Code (matches backend/utils/authenticator.js)
+ */
+export function getAuthenticatorCode(secret = getConfiguredSecret(), timestampMs = Date.now()) {
+  if (!secret) return '-----';
   const counter = Math.floor(timestampMs / 1000 / 60);
-  const hashVal = simpleHmacSha256(secret, `TOTP_${counter}`);
+  const hex = hmacSha256Hex(secret, `TOTP_${counter}`);
 
   let code = '';
-  let seed = hashVal;
   for (let i = 0; i < 5; i++) {
-    const charIdx = (seed + i * 17) % ALPHABET.length;
-    code += ALPHABET[charIdx];
+    const sub = parseInt(hex.substring(i * 4, (i + 1) * 4), 16);
+    code += ALPHABET[sub % ALPHABET.length];
   }
   return code;
 }

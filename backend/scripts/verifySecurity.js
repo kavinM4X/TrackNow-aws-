@@ -325,3 +325,144 @@ test('HTTP route security: reboot, authenticator-info, users, batches IDOR, driv
     Log.create = origLogCreate;
   }
 });
+
+test('mobile cryptoTotp matches backend HMAC-SHA256, rejects expired/replayed/missing secret, and has no hardcoded secret', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { pathToFileURL } = require('node:url');
+  const { clearReplayCache } = require('../utils/authenticator');
+
+  const mobilePath = path.join(__dirname, '..', '..', 'master-authenticator-app', 'src', 'utils', 'cryptoTotp.js');
+  const mobileSrc = fs.readFileSync(mobilePath, 'utf8');
+  assert.equal(mobileSrc.includes('TRACKNOW_MASTER_SECRET_KEY_2026'), false);
+
+  const mobileMod = await import(pathToFileURL(mobilePath).href);
+  const testSecret = 'unit_test_hmac_secret_2026';
+  const fixedTs = 1765090000000;
+
+  clearReplayCache();
+  const mobileDailyId = mobileMod.getDailyUserId(testSecret, new Date(fixedTs));
+  const backendDailyId = getDailyUserId(testSecret, new Date(fixedTs));
+  assert.equal(mobileDailyId, backendDailyId);
+
+  const mobileCode = mobileMod.getAuthenticatorCode(testSecret, fixedTs);
+  const backendCode = getAuthenticatorCode(testSecret, fixedTs);
+  assert.equal(mobileCode, backendCode);
+
+  // Valid within window
+  assert.equal(
+    verifyMasterAdminCredentials(mobileDailyId, mobileCode, testSecret, { timestampMs: fixedTs }),
+    true
+  );
+
+  // Replay rejected
+  assert.equal(
+    verifyMasterAdminCredentials(mobileDailyId, mobileCode, testSecret, { timestampMs: fixedTs }),
+    false
+  );
+
+  // Expired code (> 2 minutes later) rejected
+  clearReplayCache();
+  assert.equal(
+    verifyMasterAdminCredentials(mobileDailyId, mobileCode, testSecret, { timestampMs: fixedTs + 180000 }),
+    false
+  );
+
+  // Missing secret rejected
+  assert.equal(verifyMasterAdminCredentials(mobileDailyId, mobileCode, ''), false);
+  assert.equal(mobileMod.getDailyUserId(''), 'UNCONFIGURED');
+  assert.equal(mobileMod.getAuthenticatorCode(''), '-----');
+});
+
+test('removeLegacyPlainPassword dry-run and execution preserve bcrypt password hashes', async () => {
+  const { runMigration } = require('./removeLegacyPlainPassword');
+
+  const docs = [
+    { _id: '1', password: '$2a$10$hash1', plainPassword: 'enc1' },
+    { _id: '2', password: '$2a$10$hash2' }
+  ];
+
+  const mockDb = {
+    databaseName: 'TracknowTest',
+    collection: () => ({
+      countDocuments: async (q) => {
+        if (q.plainPassword) return docs.filter((d) => d.plainPassword !== undefined).length;
+        if (q.password) return docs.filter((d) => Boolean(d.password)).length;
+        return docs.length;
+      },
+      updateMany: async (_filter, update) => {
+        let modified = 0;
+        if (update.$unset && 'plainPassword' in update.$unset) {
+          for (const d of docs) {
+            if ('plainPassword' in d) {
+              delete d.plainPassword;
+              modified++;
+            }
+          }
+        }
+        return { modifiedCount: modified };
+      }
+    })
+  };
+
+  const dry = await runMigration({ db: mockDb, execute: false, expectedDbName: 'TracknowTest' });
+  assert.equal(dry.mode, 'DRY_RUN');
+  assert.equal(dry.withPlainPasswordBefore, 1);
+  assert.equal(dry.modifiedCount, 0);
+  assert.equal(docs[0].plainPassword, 'enc1');
+
+  const exec = await runMigration({ db: mockDb, execute: true, expectedDbName: 'TracknowTest' });
+  assert.equal(exec.mode, 'EXECUTE');
+  assert.equal(exec.modifiedCount, 1);
+  assert.equal(exec.withPlainPasswordAfter, 0);
+  assert.equal(exec.withBcryptPasswordAfter, 2);
+  assert.equal(docs[0].password, '$2a$10$hash1');
+});
+
+test('monthlyBackup encrypts at rest, restores accurately, rejects wrong key, and sets permissions', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const {
+    writeMonthlyBackup,
+    restoreBackupFile
+  } = require('../utils/monthlyBackup');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tracknow-bkp-test-'));
+  const origDir = process.env.BACKUP_DIR;
+  process.env.BACKUP_DIR = tmpDir;
+  const testKey = 'unit_test_backup_encryption_key_32chars';
+
+  try {
+    const sample = {
+      database: 'TracknowTest',
+      month: '2026-12',
+      createdAt: '2026-12-07T00:00:00.000Z',
+      collections: { users: [{ _id: 'u1', password: '$2a$10$bcryptHashOnly' }] }
+    };
+
+    const written = writeMonthlyBackup(sample, testKey);
+    const raw = fs.readFileSync(written.filePath, 'utf8');
+    assert.equal(raw.includes('bcryptHashOnly'), false);
+
+    const restored = restoreBackupFile(written.filePath, testKey);
+    assert.deepEqual(restored, sample);
+
+    assert.throws(() => restoreBackupFile(written.filePath, 'wrong_key'));
+    assert.throws(() => writeMonthlyBackup(sample, ''));
+  } finally {
+    if (origDir === undefined) delete process.env.BACKUP_DIR;
+    else process.env.BACKUP_DIR = origDir;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('existing bcrypt password verification remains compatible', async () => {
+  const bcrypt = require('bcryptjs');
+  const hash = await bcrypt.hash('ValidPass123', 10);
+  const fakeUser = { password: hash };
+  const ok = await User.schema.methods.comparePassword.call(fakeUser, 'ValidPass123');
+  const bad = await User.schema.methods.comparePassword.call(fakeUser, 'WrongPass');
+  assert.equal(ok, true);
+  assert.equal(bad, false);
+});

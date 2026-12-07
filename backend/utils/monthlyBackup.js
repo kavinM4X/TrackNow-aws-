@@ -1,9 +1,11 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 
 const DEFAULT_DIR = path.join(__dirname, '..', 'backups');
 const DEFAULT_RETENTION = 12;
+const BACKUP_ALGO = 'aes-256-gcm';
 
 function monthKey(date = new Date()) {
   const y = date.getFullYear();
@@ -25,6 +27,57 @@ function isEnabled() {
   return true;
 }
 
+function getBackupEncryptionKey(secretOverride) {
+  const raw = secretOverride || process.env.BACKUP_ENCRYPTION_KEY || '';
+  if (!raw) {
+    throw new Error('BACKUP_ENCRYPTION_KEY must be set to encrypt/decrypt backups');
+  }
+  if (/^[0-9a-fA-F]{64}$/.test(raw)) {
+    return Buffer.from(raw, 'hex');
+  }
+  return crypto.scryptSync(raw, 'tracknow-backup-v1', 32);
+}
+
+function encryptBackupPayload(payload, secretOverride) {
+  const key = getBackupEncryptionKey(secretOverride);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv(BACKUP_ALGO, key, iv);
+  const plaintext = JSON.stringify(payload);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+
+  return JSON.stringify({
+    v: 1,
+    alg: BACKUP_ALGO,
+    iv: iv.toString('hex'),
+    tag: tag.toString('hex'),
+    data: encrypted.toString('base64')
+  });
+}
+
+function decryptBackupPayload(rawContent, secretOverride) {
+  const parsed = typeof rawContent === 'string' ? JSON.parse(rawContent) : rawContent;
+  if (!parsed || parsed.alg !== BACKUP_ALGO || !parsed.iv || !parsed.tag || !parsed.data) {
+    throw new Error('Invalid encrypted backup format');
+  }
+  const key = getBackupEncryptionKey(secretOverride);
+  const decipher = crypto.createDecipheriv(BACKUP_ALGO, key, Buffer.from(parsed.iv, 'hex'));
+  decipher.setAuthTag(Buffer.from(parsed.tag, 'hex'));
+  const decrypted = Buffer.concat([
+    decipher.update(Buffer.from(parsed.data, 'base64')),
+    decipher.final()
+  ]);
+  return JSON.parse(decrypted.toString('utf8'));
+}
+
+function safeChmod(targetPath, mode) {
+  try {
+    fs.chmodSync(targetPath, mode);
+  } catch {
+    // Windows NTFS ignores POSIX mode bits; enforced on Linux/EC2
+  }
+}
+
 async function exportDatabase() {
   if (!mongoose.connection?.db) {
     throw new Error('MongoDB is not connected');
@@ -41,26 +94,41 @@ async function exportDatabase() {
 
   for (const { name } of collections) {
     if (name.startsWith('system.')) continue;
-    const docs = await db.collection(name).find({}).toArray();
+    const projection = name === 'users' ? { plainPassword: 0 } : {};
+    const docs = await db.collection(name).find({}, { projection }).toArray();
     payload.collections[name] = docs;
   }
 
   return payload;
 }
 
-function writeMonthlyBackup(payload) {
+function writeMonthlyBackup(payload, secretOverride) {
   const month = payload.month || monthKey();
-  const dir = path.join(backupRoot(), month);
-  fs.mkdirSync(dir, { recursive: true });
+  const root = backupRoot();
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+  safeChmod(root, 0o700);
+
+  const dir = path.join(root, month);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  safeChmod(dir, 0o700);
+
+  const encryptedEnvelope = encryptBackupPayload(payload, secretOverride);
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const filePath = path.join(dir, `tracknow-backup-${stamp}.json`);
-  fs.writeFileSync(filePath, JSON.stringify(payload, null, 2), 'utf8');
+  const filePath = path.join(dir, `tracknow-backup-${stamp}.json.enc`);
+  fs.writeFileSync(filePath, encryptedEnvelope, { encoding: 'utf8', mode: 0o600 });
+  safeChmod(filePath, 0o600);
 
-  const latestPath = path.join(dir, 'tracknow-backup-latest.json');
-  fs.writeFileSync(latestPath, JSON.stringify(payload, null, 2), 'utf8');
+  const latestPath = path.join(dir, 'tracknow-backup-latest.json.enc');
+  fs.writeFileSync(latestPath, encryptedEnvelope, { encoding: 'utf8', mode: 0o600 });
+  safeChmod(latestPath, 0o600);
 
   return { month, dir, filePath, latestPath };
+}
+
+function restoreBackupFile(filePath, secretOverride) {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  return decryptBackupPayload(raw, secretOverride);
 }
 
 function pruneOldBackups() {
@@ -87,8 +155,9 @@ function pruneOldBackups() {
 }
 
 function hasBackupForMonth(month = monthKey()) {
-  const latest = path.join(backupRoot(), month, 'tracknow-backup-latest.json');
-  return fs.existsSync(latest);
+  const latestEnc = path.join(backupRoot(), month, 'tracknow-backup-latest.json.enc');
+  const latestLegacy = path.join(backupRoot(), month, 'tracknow-backup-latest.json');
+  return fs.existsSync(latestEnc) || fs.existsSync(latestLegacy);
 }
 
 async function runMonthlyBackup({ reason = 'scheduled' } = {}) {
@@ -100,14 +169,14 @@ async function runMonthlyBackup({ reason = 'scheduled' } = {}) {
   const payload = await exportDatabase();
   payload.reason = reason;
 
-  const written = writeMonthlyBackup(payload);
+  writeMonthlyBackup(payload);
   const pruned = pruneOldBackups();
 
   return {
     ok: true,
     month,
     reason,
-    ...written,
+    encrypted: true,
     pruned: pruned.removed,
     collectionCount: Object.keys(payload.collections).length,
     documentCount: Object.values(payload.collections).reduce((n, arr) => n + arr.length, 0)
@@ -125,30 +194,31 @@ function listBackups() {
     .sort()
     .reverse()
     .map((month) => {
-      const latest = path.join(root, month, 'tracknow-backup-latest.json');
-      let meta = { month, exists: false };
-      if (fs.existsSync(latest)) {
-        const stat = fs.statSync(latest);
+      const latestEnc = path.join(root, month, 'tracknow-backup-latest.json.enc');
+      if (fs.existsSync(latestEnc)) {
+        const stat = fs.statSync(latestEnc);
         try {
-          const data = JSON.parse(fs.readFileSync(latest, 'utf8'));
-          meta = {
+          const data = restoreBackupFile(latestEnc);
+          return {
             month,
             exists: true,
+            encrypted: true,
             createdAt: data.createdAt,
             database: data.database,
             collectionCount: Object.keys(data.collections || {}).length,
-            documentCount: Object.values(data.collections || {}).reduce(
-              (n, arr) => n + arr.length,
-              0
-            ),
+            documentCount: Object.values(data.collections || {}).reduce((n, arr) => n + arr.length, 0),
             sizeBytes: stat.size
           };
         } catch {
-          meta.exists = true;
-          meta.sizeBytes = stat.size;
+          return { month, exists: true, encrypted: true, sizeBytes: stat.size };
         }
       }
-      return meta;
+      const latestLegacy = path.join(root, month, 'tracknow-backup-latest.json');
+      if (fs.existsSync(latestLegacy)) {
+        const stat = fs.statSync(latestLegacy);
+        return { month, exists: true, encrypted: false, sizeBytes: stat.size };
+      }
+      return { month, exists: false };
     });
 }
 
@@ -158,5 +228,9 @@ module.exports = {
   hasBackupForMonth,
   runMonthlyBackup,
   listBackups,
-  isEnabled
+  isEnabled,
+  encryptBackupPayload,
+  decryptBackupPayload,
+  writeMonthlyBackup,
+  restoreBackupFile
 };

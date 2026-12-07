@@ -54,24 +54,38 @@ function getRemainingSeconds(timestampMs = Date.now()) {
   return 60 - Math.floor((timestampMs / 1000) % 60);
 }
 
+const usedTotpCodes = new Map();
+const REPLAY_WINDOW_MS = 3 * 60 * 1000;
+
+function pruneUsedCodes(now) {
+  for (const [k, exp] of usedTotpCodes.entries()) {
+    if (exp <= now) usedTotpCodes.delete(k);
+  }
+}
+
 /**
  * Validates Master Admin Login Credentials
- * Checks current time window ± 1 minute drift
+ * Checks current time window ± 1 minute drift with replay protection.
  */
-function verifyMasterAdminCredentials(userId, authCode, secret = getMasterSecret()) {
+function verifyMasterAdminCredentials(userId, authCode, secret = getMasterSecret(), { timestampMs = Date.now() } = {}) {
   if (!userId || !authCode || !secret) return false;
 
   const normalizedUserId = String(userId).trim().toUpperCase();
   const normalizedAuthCode = String(authCode).trim().toUpperCase();
-  const currentDailyId = getDailyUserId(secret).toUpperCase();
+  const currentDailyId = getDailyUserId(secret, new Date(timestampMs)).toUpperCase();
 
   if (normalizedUserId !== currentDailyId) {
     return false;
   }
 
+  pruneUsedCodes(timestampMs);
+  const replayKey = `${currentDailyId}:${normalizedAuthCode}`;
+  if (usedTotpCodes.has(replayKey)) {
+    return false;
+  }
+
   // Check 60-sec TOTP windows (current, -60s, +60s)
-  const now = Date.now();
-  const timeSteps = [now, now - 60000, now + 60000];
+  const timeSteps = [timestampMs, timestampMs - 60000, timestampMs + 60000];
 
   for (const t of timeSteps) {
     const expectedCryptoCode = getCryptoAuthenticatorCode(secret, t).toUpperCase();
@@ -79,11 +93,16 @@ function verifyMasterAdminCredentials(userId, authCode, secret = getMasterSecret
       normalizedAuthCode.length === expectedCryptoCode.length &&
       crypto.timingSafeEqual(Buffer.from(normalizedAuthCode), Buffer.from(expectedCryptoCode))
     ) {
+      usedTotpCodes.set(replayKey, timestampMs + REPLAY_WINDOW_MS);
       return true;
     }
   }
 
   return false;
+}
+
+function clearReplayCache() {
+  usedTotpCodes.clear();
 }
 
 module.exports = {
@@ -92,5 +111,6 @@ module.exports = {
   getAuthenticatorCode,
   getCryptoAuthenticatorCode,
   getRemainingSeconds,
-  verifyMasterAdminCredentials
+  verifyMasterAdminCredentials,
+  clearReplayCache
 };
