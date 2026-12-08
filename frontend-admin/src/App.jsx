@@ -40,7 +40,7 @@ function App() {
   useEffect(() => {
     const token = getToken();
     const stored = getStoredUser();
-    if (!token || stored?.role !== 'admin') {
+    if (!token || !['admin', 'master_admin'].includes(stored?.role)) {
       clearSession();
       setLoading(false);
       return;
@@ -49,7 +49,7 @@ function App() {
       .get('/auth/me')
       .then((res) => {
         const u = res.data?.user;
-        if (u?.role === 'admin') {
+        if (['admin', 'master_admin'].includes(u?.role)) {
           setSession(token, u);
           setUser(u);
         } else {
@@ -71,13 +71,13 @@ function App() {
   }
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename="/admin">
       <Routes>
         <Route
-          path="/admin/login"
+          path="/login"
           element={
             user ? (
-              <Navigate to="/admin/dashboard" replace />
+              <Navigate to="/dashboard" replace />
             ) : (
               <AdminLogin onLogin={handleLogin} />
             )
@@ -85,42 +85,42 @@ function App() {
         />
         {user ? (
           <>
-            <Route path="/" element={<Navigate to="/admin/dashboard" replace />} />
-            <Route path="/admin/dashboard" element={<AdminDashboard onLogout={handleLogout} />} />
-            <Route path="/admin/users" element={<Users />} />
-            <Route path="/admin/users/create" element={<CreateUser />} />
-            <Route path="/admin/users/:userId/edit" element={<EditUser />} />
-            <Route path="/admin/bookings" element={<Bookings />} />
-            <Route path="/admin/bookings/:bookingId" element={<BookingDetail />} />
-            <Route path="/admin/market-rates" element={<MarketRates />} />
-            <Route path="/admin/market-rates/update" element={<UpdateMarketRate />} />
-            <Route path="/admin/batch-entry/manual" element={<BatchEntryManual />} />
-            <Route path="/admin/batch-entry/:date" element={<BatchEntryDateDetail />} />
-            <Route path="/admin/batch-entry" element={<BatchEntry />} />
-            <Route path="/admin/vehicle-rental/:sessionId" element={<VehicleRentalResults />} />
-            <Route path="/admin/batch-history" element={<AllBatchHistory />} />
-            <Route path="/admin/batch-history/user/:userId" element={<PerUserBatchHistory />} />
-            <Route path="/admin/tracker-control" element={<TrackerControl />} />
-            <Route path="/admin/logs" element={<Logs />} />
-            <Route path="/admin/driver/dashboard" element={<DriverDashboard />} />
-            <Route path="/admin/driver/vehicles" element={<Vehicles />} />
-            <Route path="/admin/driver/vehicles/new" element={<VehicleForm />} />
-            <Route path="/admin/driver/vehicles/:id/edit" element={<VehicleForm />} />
-            <Route path="/admin/driver/vehicles/:id/advance" element={<AddAdvance />} />
-            <Route path="/admin/driver/vehicles/:id/ledger" element={<Ledger />} />
-            <Route path="/admin/driver/vehicles/:id/expenses" element={<VehicleExpenses />} />
-            <Route path="/admin/driver/entries" element={<Entries />} />
-            <Route path="/admin/driver/entries/:date/:vehicleNumber" element={<EntryGroupDetail />} />
-            <Route path="/admin/driver/parties" element={<Parties />} />
-            <Route path="/admin/driver/parties/new" element={<PartyForm />} />
-            <Route path="/admin/driver/parties/batch/:batchId" element={<PartyBatchDetail />} />
-            <Route path="/admin/driver/parties/:id/edit" element={<PartyForm />} />
-            <Route path="/admin/driver/reports" element={<Reports />} />
-            <Route path="/admin/driver/rates" element={<RateSettings />} />
-            <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
+            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/dashboard" element={<AdminDashboard onLogout={handleLogout} />} />
+            <Route path="/users" element={<Users />} />
+            <Route path="/users/create" element={<CreateUser />} />
+            <Route path="/users/:userId/edit" element={<EditUser />} />
+            <Route path="/bookings" element={<Bookings />} />
+            <Route path="/bookings/:bookingId" element={<BookingDetail />} />
+            <Route path="/market-rates" element={<MarketRates />} />
+            <Route path="/market-rates/update" element={<UpdateMarketRate />} />
+            <Route path="/batch-entry/manual" element={<BatchEntryManual />} />
+            <Route path="/batch-entry/:date" element={<BatchEntryDateDetail />} />
+            <Route path="/batch-entry" element={<BatchEntry />} />
+            <Route path="/vehicle-rental/:sessionId" element={<VehicleRentalResults />} />
+            <Route path="/batch-history" element={<AllBatchHistory />} />
+            <Route path="/batch-history/user/:userId" element={<PerUserBatchHistory />} />
+            <Route path="/tracker-control" element={<TrackerControl />} />
+            <Route path="/logs" element={<Logs />} />
+            <Route path="/driver/dashboard" element={<DriverDashboard />} />
+            <Route path="/driver/vehicles" element={<Vehicles />} />
+            <Route path="/driver/vehicles/new" element={<VehicleForm />} />
+            <Route path="/driver/vehicles/:id/edit" element={<VehicleForm />} />
+            <Route path="/driver/vehicles/:id/advance" element={<AddAdvance />} />
+            <Route path="/driver/vehicles/:id/ledger" element={<Ledger />} />
+            <Route path="/driver/vehicles/:id/expenses" element={<VehicleExpenses />} />
+            <Route path="/driver/entries" element={<Entries />} />
+            <Route path="/driver/entries/:date/:vehicleNumber" element={<EntryGroupDetail />} />
+            <Route path="/driver/parties" element={<Parties />} />
+            <Route path="/driver/parties/new" element={<PartyForm />} />
+            <Route path="/driver/parties/batch/:batchId" element={<PartyBatchDetail />} />
+            <Route path="/driver/parties/:id/edit" element={<PartyForm />} />
+            <Route path="/driver/reports" element={<Reports />} />
+            <Route path="/driver/rates" element={<RateSettings />} />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </>
         ) : (
-          <Route path="*" element={<Navigate to="/admin/login" replace />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
         )}
       </Routes>
     </BrowserRouter>

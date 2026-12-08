@@ -42,7 +42,7 @@ export default function Vehicles() {
           <button
             type="button"
             className={styles.addBtn}
-            onClick={() => navigate('/admin/driver/vehicles/new')}
+            onClick={() => navigate('/driver/vehicles/new')}
           >
             <span>+</span> Register New Vehicle
           </button>
@@ -76,9 +76,9 @@ export default function Vehicles() {
                     className={styles.cardHead}
                     role="button"
                     tabIndex={0}
-                    onClick={() => navigate(`/admin/driver/vehicles/${v._id}/expenses`)}
+                    onClick={() => navigate(`/driver/vehicles/${v._id}/expenses`)}
                     onKeyDown={(e) =>
-                      e.key === 'Enter' && navigate(`/admin/driver/vehicles/${v._id}/expenses`)
+                      e.key === 'Enter' && navigate(`/driver/vehicles/${v._id}/expenses`)
                     }
                   >
                     <div>
@@ -119,7 +119,7 @@ export default function Vehicles() {
                       className={styles.actionBtn}
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/admin/driver/vehicles/${v._id}/expenses`);
+                        navigate(`/driver/vehicles/${v._id}/expenses`);
                       }}
                     >
                       Expenses
@@ -130,7 +130,7 @@ export default function Vehicles() {
                       className={styles.actionBtn}
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/admin/driver/vehicles/${v._id}/advance`);
+                        navigate(`/driver/vehicles/${v._id}/advance`);
                       }}
                     >
                       + Advance
@@ -141,7 +141,7 @@ export default function Vehicles() {
                       className={styles.actionBtn}
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/admin/driver/vehicles/${v._id}/ledger`);
+                        navigate(`/driver/vehicles/${v._id}/ledger`);
                       }}
                     >
                       Ledger
@@ -152,7 +152,7 @@ export default function Vehicles() {
                       className={styles.actionBtn}
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/admin/driver/vehicles/${v._id}/expenses`);
+                        navigate(`/driver/vehicles/${v._id}/expenses`);
                       }}
                     >
                       + Expense

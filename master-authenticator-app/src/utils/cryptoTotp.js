@@ -1,18 +1,10 @@
 // Client-side HMAC-SHA256 TOTP & 6-Digit Daily User ID utility
-// Matches backend/utils/authenticator.js exactly (no hardcoded secret fallback).
+// Matches backend/utils/authenticator.js exactly.
+// Secret must be provided from Android Keystore (expo-secure-store) — never bundled in env/JS.
 
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-function getConfiguredSecret() {
-  const fromVite = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_MASTER_SECRET : undefined;
-  const fromExpo =
-    typeof process !== 'undefined'
-      ? process.env?.EXPO_PUBLIC_MASTER_SECRET || process.env?.VITE_MASTER_SECRET
-      : undefined;
-  return fromVite || fromExpo || '';
-}
-
-// Pure-JS SHA-256 + RFC 2104 HMAC-SHA256 (works identically on Node, React Native, and Web)
+// Pure-JS SHA-256 + RFC 2104 HMAC-SHA256 (works identically on Node and React Native)
 const K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
   0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -106,10 +98,7 @@ export function hmacSha256Hex(secret, message) {
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/**
- * Computes a 6-Digit Daily User ID (matches backend/utils/authenticator.js)
- */
-export function getDailyUserId(secret = getConfiguredSecret(), date = new Date()) {
+export function getDailyUserId(secret, date = new Date()) {
   if (!secret) return 'UNCONFIGURED';
   const dateStr = date.toISOString().split('T')[0];
   const hex = hmacSha256Hex(secret, `USER_ID_${dateStr}`);
@@ -118,10 +107,7 @@ export function getDailyUserId(secret = getConfiguredSecret(), date = new Date()
   return String(num);
 }
 
-/**
- * Computes the 60-second 5-character Alphanumeric TOTP Code (matches backend/utils/authenticator.js)
- */
-export function getAuthenticatorCode(secret = getConfiguredSecret(), timestampMs = Date.now()) {
+export function getAuthenticatorCode(secret, timestampMs = Date.now()) {
   if (!secret) return '-----';
   const counter = Math.floor(timestampMs / 1000 / 60);
   const hex = hmacSha256Hex(secret, `TOTP_${counter}`);

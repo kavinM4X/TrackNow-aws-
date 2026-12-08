@@ -35,7 +35,7 @@ export default function AddAdvance() {
         paymentMethod: data.paymentMethod,
         remarks: data.remarks
       });
-      navigate('/admin/driver/vehicles');
+      navigate('/driver/vehicles');
     } catch (err) {
       setError(err.response?.data?.error || 'Save failed');
     }
@@ -45,7 +45,7 @@ export default function AddAdvance() {
   const newBalance = prevBalance + amount;
 
   return (
-    <AppShell title="Add Advance" backPath="/admin/driver/vehicles" driverSection hideNav>
+    <AppShell title="Add Advance" backPath="/driver/vehicles" driverSection hideNav>
       <form className="card" onSubmit={handleSubmit(onSubmit)}>
         <label className="field-label">Vehicle</label>
         <input className="field-input" readOnly value={vehicle?.vehicleNumber || ''} />

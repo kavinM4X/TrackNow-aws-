@@ -1,0 +1,9 @@
+../*
+.git/
+.expo/
+node_modules/
+dist/
+build/
+.env.local
+.env.production
+*.log

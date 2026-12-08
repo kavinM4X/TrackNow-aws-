@@ -350,40 +350,93 @@ exports.changePassword = async (req, res) => {
   }
 };
 
-// Master Admin Authenticator Login
+// Master Admin Authenticator Login (userId + authCode only, role: 'master_admin', isActive: true)
 exports.masterAdminLogin = async (req, res) => {
   try {
-    const { userId, authCode, email, password } = req.body;
+    const { userId, authCode } = req.body || {};
     const {
+      getMasterSecret,
       getDailyUserId,
-      verifyMasterAdminCredentials
+      verifyMasterAdminCredentialsAsync
     } = require('../utils/authenticator');
+    const MasterAuthenticatorDevice = require('../models/MasterAuthenticatorDevice');
+    const { decryptAuthenticatorSecret } = require('../utils/authenticatorCrypto');
 
-    const inputUser = userId || email;
-    const inputCode = authCode || password;
-
-    if (!inputUser || !inputCode) {
+    if (!userId || !authCode) {
       return res.status(400).json({
         success: false,
         message: 'Please provide valid Daily User ID and Authenticator Code'
       });
     }
 
-    // Find master admin user first
-    let masterUser = await User.findOne({
-      $or: [{ role: 'master_admin' }, { email: 'masteradmin@tracknow.com' }]
-    }).select('+password');
+    const masterUser = await User.findOne({
+      role: 'master_admin',
+      isActive: true
+    })
+      .select('-password -plainPassword')
+      .lean();
 
-    let isValid = false;
-    if (email && password && masterUser && String(email).toLowerCase().trim() === String(masterUser.email || '').toLowerCase()) {
-      isValid = await masterUser.comparePassword(password);
-    } else {
-      isValid = verifyMasterAdminCredentials(inputUser, inputCode);
+    if (!masterUser) {
+      await Log.create({
+        userName: String(userId).slice(0, 64),
+        action: 'Master Admin login failed',
+        type: 'login',
+        page: 'master-admin-login'
+      });
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid Master Admin credentials'
+      });
     }
 
-    if (!isValid || !masterUser) {
+    const enrolledDevices = await MasterAuthenticatorDevice.find({
+      userId: masterUser._id,
+      isActive: true
+    })
+      .select('+encryptedSecret')
+      .lean();
+
+    const envSecret = getMasterSecret();
+    if (!enrolledDevices.length && !envSecret) {
+      return res.status(500).json({
+        success: false,
+        message: 'Server configuration error: Master Authenticator secret is not configured'
+      });
+    }
+
+    let isValid = false;
+    let matchedSecret = null;
+
+    for (const dev of enrolledDevices) {
+      const devSecret = decryptAuthenticatorSecret(dev.encryptedSecret);
+      const ok = await verifyMasterAdminCredentialsAsync(userId, authCode, devSecret, {
+        replayScope: dev.deviceId
+      });
+      if (ok) {
+        isValid = true;
+        matchedSecret = devSecret;
+        await MasterAuthenticatorDevice.updateOne(
+          { _id: dev._id },
+          { $set: { lastUsedAt: new Date() } }
+        );
+        break;
+      }
+    }
+
+    // Controlled migration fallback: verify against dedicated MASTER_AUTHENTICATOR_SECRET if configured
+    if (!isValid && envSecret) {
+      const ok = await verifyMasterAdminCredentialsAsync(userId, authCode, envSecret, {
+        replayScope: 'env'
+      });
+      if (ok) {
+        isValid = true;
+        matchedSecret = envSecret;
+      }
+    }
+
+    if (!isValid) {
       await Log.create({
-        userName: String(inputUser).slice(0, 64),
+        userName: String(userId).slice(0, 64),
         action: 'Master Admin login failed',
         type: 'login',
         page: 'master-admin-login'
@@ -416,7 +469,7 @@ exports.masterAdminLogin = async (req, res) => {
         name: masterUser.name,
         email: masterUser.email,
         role: masterUser.role,
-        dailyUserId: getDailyUserId()
+        dailyUserId: getDailyUserId(matchedSecret)
       }
     });
   } catch (error) {

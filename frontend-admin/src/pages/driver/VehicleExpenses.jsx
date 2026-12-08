@@ -134,7 +134,7 @@ export default function VehicleExpenses() {
   return (
     <AppShell
       title="Trip Expenses"
-      backPath="/admin/driver/vehicles"
+      backPath="/driver/vehicles"
     >
       <div className={styles.container}>
         {loading ? (
@@ -168,7 +168,7 @@ export default function VehicleExpenses() {
                 <button
                   type="button"
                   className={styles.editBtn}
-                  onClick={() => navigate(`/admin/driver/vehicles/${id}/edit`)}
+                  onClick={() => navigate(`/driver/vehicles/${id}/edit`)}
                 >
                   Trip Details →
                 </button>

@@ -162,7 +162,7 @@ export default function AdminDashboard({ onLogout }) {
     if (!window.confirm('Are you sure you want to logout?')) return;
     clearSession();
     onLogout?.();
-    navigate('/admin/login', { replace: true });
+    navigate('/login', { replace: true });
   };
 
   return (
@@ -189,35 +189,35 @@ export default function AdminDashboard({ onLogout }) {
               <button
                 type="button"
                 className={styles.quickActionBtn}
-                onClick={() => navigate('/admin/users')}
+                onClick={() => navigate('/users')}
               >
                 <span className={styles.quickActionIcon}>👥</span> Users
               </button>
               <button
                 type="button"
                 className={styles.quickActionBtn}
-                onClick={() => navigate('/admin/bookings')}
+                onClick={() => navigate('/bookings')}
               >
                 <span className={styles.quickActionIcon}>📋</span> Bookings
               </button>
               <button
                 type="button"
                 className={styles.quickActionBtn}
-                onClick={() => navigate('/admin/batch-entry')}
+                onClick={() => navigate('/batch-entry')}
               >
                 <span className={styles.quickActionIcon}>🚛</span> Batch Entry
               </button>
               <button
                 type="button"
                 className={styles.quickActionBtn}
-                onClick={() => navigate('/admin/market-rates')}
+                onClick={() => navigate('/market-rates')}
               >
                 <span className={styles.quickActionIcon}>📊</span> Market Rates
               </button>
               <button
                 type="button"
                 className={styles.quickActionBtn}
-                onClick={() => navigate('/admin/tracker-control')}
+                onClick={() => navigate('/tracker-control')}
               >
                 <span className={styles.quickActionIcon}>📍</span> Live Tracker
               </button>
@@ -306,7 +306,7 @@ export default function AdminDashboard({ onLogout }) {
               </h3>
               <span
                 className={styles.viewAllLink}
-                onClick={() => navigate('/admin/bookings')}
+                onClick={() => navigate('/bookings')}
               >
                 View All →
               </span>
@@ -331,9 +331,9 @@ export default function AdminDashboard({ onLogout }) {
                       className={styles.bookingRow}
                       role="button"
                       tabIndex={0}
-                      onClick={() => navigate(`/admin/bookings/${b._id}`)}
+                      onClick={() => navigate(`/bookings/${b._id}`)}
                       onKeyDown={(e) =>
-                        e.key === 'Enter' && navigate(`/admin/bookings/${b._id}`)
+                        e.key === 'Enter' && navigate(`/bookings/${b._id}`)
                       }
                     >
                       <div className={styles.bookingLeft}>

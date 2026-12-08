@@ -4,22 +4,22 @@ import { logClick } from '../../api/client';
 import styles from './AppShell.module.css';
 
 const ADMIN_NAV = [
-  { to: '/admin/dashboard', label: 'Dash', icon: '⌂' },
-  { to: '/admin/users', label: 'Users', icon: '◎' },
-  { to: '/admin/bookings', label: 'Books', icon: '◫' },
-  { to: '/admin/market-rates', label: 'Rates', icon: '↑' },
-  { to: '/admin/batch-entry', label: 'Batch', icon: '▤' },
-  { to: '/admin/tracker-control', label: 'Track', icon: '◉' },
-  { to: '/admin/logs', label: 'Logs', icon: '≡' },
-  { to: '/admin/driver/dashboard', label: 'Driver', icon: '🚛' }
+  { to: '/dashboard', label: 'Dash', icon: '⌂' },
+  { to: '/users', label: 'Users', icon: '◎' },
+  { to: '/bookings', label: 'Books', icon: '◫' },
+  { to: '/market-rates', label: 'Rates', icon: '↑' },
+  { to: '/batch-entry', label: 'Batch', icon: '▤' },
+  { to: '/tracker-control', label: 'Track', icon: '◉' },
+  { to: '/logs', label: 'Logs', icon: '≡' },
+  { to: '/driver/dashboard', label: 'Driver', icon: '🚛' }
 ];
 
 const DRIVER_NAV = [
-  { to: '/admin/driver/dashboard', label: 'Dash', icon: '⌂' },
-  { to: '/admin/driver/vehicles', label: 'Vehicles', icon: '◎' },
-  { to: '/admin/driver/entries', label: 'Entries', icon: '◫' },
-  { to: '/admin/driver/parties', label: 'Parties', icon: '▤' },
-  { to: '/admin/driver/reports', label: 'Reports', icon: '≡' }
+  { to: '/driver/dashboard', label: 'Dash', icon: '⌂' },
+  { to: '/driver/vehicles', label: 'Vehicles', icon: '◎' },
+  { to: '/driver/entries', label: 'Entries', icon: '◫' },
+  { to: '/driver/parties', label: 'Parties', icon: '▤' },
+  { to: '/driver/reports', label: 'Reports', icon: '≡' }
 ];
 
 export default function AppShell({
@@ -33,11 +33,11 @@ export default function AppShell({
   const navigate = useNavigate();
   const location = useLocation();
   const isDriverMode =
-    driverSection || location.pathname.startsWith('/admin/driver');
+    driverSection || location.pathname.startsWith('/driver');
   const navItems = isDriverMode ? DRIVER_NAV : ADMIN_NAV;
 
   useEffect(() => {
-    const match = location.pathname.match(/^\/admin\/([^/]+)/);
+    const match = location.pathname.match(/^\/([^/]+)/);
     if (!match) return;
     logClick(`viewed ${match[1]}`, match[1]);
   }, [location.pathname]);
@@ -57,7 +57,7 @@ export default function AppShell({
             <button
               type="button"
               className={styles.tracknowLink}
-              onClick={() => navigate('/admin/dashboard')}
+              onClick={() => navigate('/dashboard')}
             >
               TrackNow
             </button>
@@ -72,7 +72,7 @@ export default function AppShell({
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.to === '/admin/driver/dashboard' || item.to === '/admin/dashboard'}
+              end={item.to === '/driver/dashboard' || item.to === '/dashboard'}
               className={({ isActive }) =>
                 `${styles.bnavItem} ${isActive ? styles.active : ''} ${isDriverMode ? styles.bnavDriver : ''}`
               }

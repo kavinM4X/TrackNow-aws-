@@ -13,8 +13,8 @@ export default function AdminLogin({ onLogin }) {
 
   useEffect(() => {
     const user = getStoredUser();
-    if (user?.role === 'admin' && getToken()) {
-      navigate('/admin/dashboard', { replace: true });
+    if (['admin', 'master_admin'].includes(user?.role) && getToken()) {
+      navigate('/dashboard', { replace: true });
     }
   }, [navigate]);
 
@@ -27,13 +27,13 @@ export default function AdminLogin({ onLogin }) {
         password: data.password
       });
       const { token, user } = res.data;
-      if (user.role !== 'admin') {
+      if (!['admin', 'master_admin'].includes(user.role)) {
         setError('Access denied. Admin credentials required.');
         return;
       }
       setSession(token, user);
       onLogin(token, user);
-      navigate('/admin/dashboard', { replace: true });
+      navigate('/dashboard', { replace: true });
     } catch (err) {
       if (err.code === 'ERR_NETWORK' || !err.response) {
         setError(

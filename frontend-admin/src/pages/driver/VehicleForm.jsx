@@ -94,7 +94,7 @@ export default function VehicleForm() {
       } else {
         await api.post('/admin/driver/vehicles', payload);
       }
-      navigate('/admin/driver/vehicles');
+      navigate('/driver/vehicles');
     } catch (err) {
       setError(err.response?.data?.error || err.response?.data?.message || 'Save failed');
     } finally {
@@ -105,7 +105,7 @@ export default function VehicleForm() {
   return (
     <AppShell
       title={isEdit ? 'Edit Vehicle Trip' : 'Add Vehicle & Driver'}
-      backPath="/admin/driver/vehicles"
+      backPath="/driver/vehicles"
       driverSection
       hideNav
     >
@@ -304,7 +304,7 @@ export default function VehicleForm() {
             <button
               type="button"
               className={styles.cancelBtn}
-              onClick={() => navigate('/admin/driver/vehicles')}
+              onClick={() => navigate('/driver/vehicles')}
               disabled={saving}
             >
               Cancel

@@ -8,10 +8,33 @@ gzip_vary on;
 gzip_min_length 1024;
 gzip_types text/plain text/css application/json application/javascript text/xml application/xml application/xml+rss text/javascript image/svg+xml;
 
-# Client App (default server on port 80)
+# HTTP: allow certificate renewal, redirect everything else to HTTPS
 server {
     listen 80 default_server;
-    server_name ${CLIENT_DOMAIN} _;
+    server_name tracknow-silk.duckdns.org;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# HTTPS application server
+server {
+    listen 443 ssl;
+    server_name tracknow-silk.duckdns.org;
+
+    ssl_certificate /etc/letsencrypt/live/tracknow-silk.duckdns.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/tracknow-silk.duckdns.org/privkey.pem;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 10m;
 
     root /usr/share/nginx/html/client;
     index index.html;
@@ -33,76 +56,53 @@ server {
         proxy_read_timeout 60s;
     }
 
-    location / {
+    location = /admin {
+        return 301 /admin/;
+    }
+
+    location ^~ /admin/ {
+        alias /usr/share/nginx/html/admin/;
+        index index.html;
+        try_files $uri $uri/ @admin_spa;
+    }
+
+    location @admin_spa {
+        root /usr/share/nginx/html/admin;
+        rewrite ^ /index.html break;
+    }
+
+    location ^~ /driver/rental/ {
         try_files $uri $uri/ /index.html;
     }
-}
 
-# Admin Portal
-server {
-    listen 80;
-    server_name ${ADMIN_DOMAIN};
-
-    root /usr/share/nginx/html/admin;
-    index index.html;
-
-    location /api/ {
-        proxy_pass http://tracknow_backend;
-        proxy_http_version 1.1;
-        proxy_set_header Connection "";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 60s;
+    location = /driver {
+        return 301 /driver/;
     }
 
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-}
-
-# Driver Portal
-server {
-    listen 80;
-    server_name ${DRIVER_DOMAIN};
-
-    root /usr/share/nginx/html/driver;
-    index index.html;
-
-    location /api/ {
-        proxy_pass http://tracknow_backend;
-        proxy_http_version 1.1;
-        proxy_set_header Connection "";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 60s;
+    location ^~ /driver/ {
+        alias /usr/share/nginx/html/driver/;
+        index index.html;
+        try_files $uri $uri/ @driver_spa;
     }
 
-    location / {
-        try_files $uri $uri/ /index.html;
+    location @driver_spa {
+        root /usr/share/nginx/html/driver;
+        rewrite ^ /index.html break;
     }
-}
 
-# Master Admin Portal
-server {
-    listen 80;
-    server_name ${MASTER_ADMIN_DOMAIN};
+    location = /master {
+        return 301 /master/;
+    }
 
-    root /usr/share/nginx/html/master-admin;
-    index index.html;
+    location ^~ /master/ {
+        alias /usr/share/nginx/html/master-admin/;
+        index index.html;
+        try_files $uri $uri/ @master_spa;
+    }
 
-    location /api/ {
-        proxy_pass http://tracknow_backend;
-        proxy_http_version 1.1;
-        proxy_set_header Connection "";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 60s;
+    location @master_spa {
+        root /usr/share/nginx/html/master-admin;
+        rewrite ^ /index.html break;
     }
 
     location / {

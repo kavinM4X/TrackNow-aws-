@@ -1,7 +1,9 @@
 const crypto = require('crypto');
+const mongoose = require('mongoose');
+const MasterTotpReplay = require('../models/MasterTotpReplay');
 
 function getMasterSecret() {
-  return process.env.MASTER_AUTHENTICATOR_SECRET || process.env.JWT_SECRET || '';
+  return process.env.MASTER_AUTHENTICATOR_SECRET || '';
 }
 
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // 30 non-ambiguous uppercase characters
@@ -68,7 +70,10 @@ function pruneUsedCodes(now) {
  * Checks current time window ± 1 minute drift with replay protection.
  */
 function verifyMasterAdminCredentials(userId, authCode, secret = getMasterSecret(), { timestampMs = Date.now() } = {}) {
-  if (!userId || !authCode || !secret) return false;
+  if (!secret) {
+    throw new Error('MASTER_AUTHENTICATOR_SECRET is not configured');
+  }
+  if (!userId || !authCode) return false;
 
   const normalizedUserId = String(userId).trim().toUpperCase();
   const normalizedAuthCode = String(authCode).trim().toUpperCase();
@@ -101,6 +106,67 @@ function verifyMasterAdminCredentials(userId, authCode, secret = getMasterSecret
   return false;
 }
 
+async function recordPersistentReplay(replayKey, timestampMs) {
+  if (mongoose.connection.readyState !== 1) return true;
+  try {
+    await MasterTotpReplay.create({
+      key: replayKey,
+      expiresAt: new Date(timestampMs + REPLAY_WINDOW_MS)
+    });
+    return true;
+  } catch (err) {
+    if (err && err.code === 11000) return false;
+    throw err;
+  }
+}
+
+async function verifyMasterAdminCredentialsAsync(
+  userId,
+  authCode,
+  secret = getMasterSecret(),
+  { timestampMs = Date.now(), replayScope = 'global' } = {}
+) {
+  if (!secret) {
+    throw new Error('MASTER_AUTHENTICATOR_SECRET is not configured');
+  }
+  if (!userId || !authCode) return false;
+
+  const normalizedUserId = String(userId).trim().toUpperCase();
+  const normalizedAuthCode = String(authCode).trim().toUpperCase();
+  const currentDailyId = getDailyUserId(secret, new Date(timestampMs)).toUpperCase();
+
+  if (normalizedUserId !== currentDailyId) {
+    return false;
+  }
+
+  pruneUsedCodes(timestampMs);
+  const replayKey = `${replayScope}:${currentDailyId}:${normalizedAuthCode}`;
+  if (usedTotpCodes.has(replayKey)) {
+    return false;
+  }
+
+  const timeSteps = [timestampMs, timestampMs - 60000, timestampMs + 60000];
+  let matched = false;
+  for (const t of timeSteps) {
+    const expectedCryptoCode = getCryptoAuthenticatorCode(secret, t).toUpperCase();
+    if (
+      normalizedAuthCode.length === expectedCryptoCode.length &&
+      crypto.timingSafeEqual(Buffer.from(normalizedAuthCode), Buffer.from(expectedCryptoCode))
+    ) {
+      matched = true;
+      break;
+    }
+  }
+
+  if (!matched) return false;
+
+  const ok = await recordPersistentReplay(replayKey, timestampMs);
+  if (!ok) return false;
+
+  usedTotpCodes.set(replayKey, timestampMs + REPLAY_WINDOW_MS);
+  return true;
+}
+
 function clearReplayCache() {
   usedTotpCodes.clear();
 }
@@ -112,5 +178,6 @@ module.exports = {
   getCryptoAuthenticatorCode,
   getRemainingSeconds,
   verifyMasterAdminCredentials,
+  verifyMasterAdminCredentialsAsync,
   clearReplayCache
 };

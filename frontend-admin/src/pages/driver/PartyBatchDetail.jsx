@@ -83,7 +83,7 @@ export default function PartyBatchDetail() {
   return (
     <AppShell
       title="Driver Entry Batch"
-      backPath="/admin/driver/parties"
+      backPath="/driver/parties"
     >
       <div className={styles.container}>
         {loading ? (
@@ -170,7 +170,7 @@ export default function PartyBatchDetail() {
                       <button
                         type="button"
                         className={styles.editBtn}
-                        onClick={() => navigate(`/admin/driver/parties/${p._id}/edit`)}
+                        onClick={() => navigate(`/driver/parties/${p._id}/edit`)}
                       >
                         ✎ Edit Entry
                       </button>

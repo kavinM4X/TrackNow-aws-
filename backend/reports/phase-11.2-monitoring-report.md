@@ -77,3 +77,4 @@ SSH Tunnel (127.0.0.1:3000) ──► Grafana ──► Prometheus (:9090, inter
 
 1. MongoDB Atlas server-level metrics (Atlas CPU, IOPS, disk) are not directly scraped; only application-side driver metrics are collected unless Atlas Prometheus integration is added later.
 2. Live container memory/CPU behavior under EC2 load must be verified with `docker stats` after deploying to the `t2.medium` instance.
+

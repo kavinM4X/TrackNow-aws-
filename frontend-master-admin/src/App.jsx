@@ -15,7 +15,7 @@ function App() {
   return (
     <AuthProvider>
       <ErrorBoundary>
-        <BrowserRouter>
+        <BrowserRouter basename="/master">
           <Routes>
             <Route path="/login" element={<Login />} />
             

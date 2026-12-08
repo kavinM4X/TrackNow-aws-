@@ -114,7 +114,7 @@ export default function Bookings() {
     if (!id) return;
 
     const user = getStoredUser() || {};
-    if (user.role !== 'admin') {
+    if (!['admin', 'master_admin'].includes(user.role)) {
       alert('Admin login required. Open Admin Portal and log in again.');
       return;
     }
@@ -139,7 +139,7 @@ export default function Bookings() {
   const goBookingDetail = (booking, e) => {
     e.stopPropagation();
     const id = bookingIdStr(booking);
-    if (id) navigate(`/admin/bookings/${id}`);
+    if (id) navigate(`/bookings/${id}`);
   };
 
   const displayName = (b) => b.userName || b.userId?.name || 'Farmer User';
@@ -250,9 +250,9 @@ export default function Bookings() {
                   className={styles.bookingCard}
                   role="button"
                   tabIndex={0}
-                  onClick={() => navigate(`/admin/bookings/${b._id}`)}
+                  onClick={() => navigate(`/bookings/${b._id}`)}
                   onKeyDown={(e) =>
-                    e.key === 'Enter' && navigate(`/admin/bookings/${b._id}`)
+                    e.key === 'Enter' && navigate(`/bookings/${b._id}`)
                   }
                 >
                   <div className={styles.cardHead}>

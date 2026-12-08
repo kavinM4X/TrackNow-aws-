@@ -50,7 +50,7 @@ function App() {
   }
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename="/">
       <Routes>
         <Route path="/driver/rental/:token" element={<DriverRentalPortal />} />
         <Route path="/driver/rental/:token/user/:userId" element={<DriverRentalUser />} />

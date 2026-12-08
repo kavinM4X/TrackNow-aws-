@@ -67,7 +67,7 @@ export default function EditUser() {
 
   if (!user) {
     return (
-      <AppShell title="Edit Farmer User" backPath="/admin/users">
+      <AppShell title="Edit Farmer User" backPath="/users">
         <div className="app-loading">
           <div className="spinner" />
         </div>
@@ -76,7 +76,7 @@ export default function EditUser() {
   }
 
   return (
-    <AppShell title={`Edit ${user.name}`} backPath="/admin/users">
+    <AppShell title={`Edit ${user.name}`} backPath="/users">
       <div className={styles.container}>
         {/* User Hero Header */}
         <div className={styles.profileHeroCard}>
@@ -94,7 +94,7 @@ export default function EditUser() {
           <button
             type="button"
             className={styles.historyShortcutBtn}
-            onClick={() => navigate(`/admin/batch-history/user/${userId}`)}
+            onClick={() => navigate(`/batch-history/user/${userId}`)}
           >
             <span>📜</span> View Batch History
           </button>

@@ -77,7 +77,7 @@ export default function PerUserBatchHistory() {
   };
 
   return (
-    <AppShell title={`${userName} — Batch Statement`} backPath="/admin/batch-history">
+    <AppShell title={`${userName} — Batch Statement`} backPath="/batch-history">
       <div className={styles.container}>
         {/* User Profile Hero Card */}
         <div className={styles.userHeroCard}>
@@ -215,7 +215,7 @@ export default function PerUserBatchHistory() {
         <button
           type="button"
           className={styles.backBtn}
-          onClick={() => navigate('/admin/batch-history')}
+          onClick={() => navigate('/batch-history')}
         >
           ← Back to All Batch History
         </button>

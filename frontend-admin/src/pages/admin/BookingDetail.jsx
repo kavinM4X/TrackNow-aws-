@@ -50,7 +50,7 @@ export default function BookingDetail() {
         setMarketRate(res.data.marketRate);
         setAdminNote(res.data.booking.adminNote || '');
       })
-      .catch(() => navigate('/admin/bookings', { replace: true }))
+      .catch(() => navigate('/bookings', { replace: true }))
       .finally(() => setLoading(false));
   };
 
@@ -88,7 +88,7 @@ export default function BookingDetail() {
         linkedBookingId: booking._id,
         notes: adminNote.trim() || booking.notes || ''
       });
-      navigate('/admin/bookings', {
+      navigate('/bookings', {
         state: {
           message: `Batch saved (${booking.quantityKg} kg) — booking marked done.`
         }
@@ -132,7 +132,7 @@ export default function BookingDetail() {
 
   if (loading || !booking) {
     return (
-      <AppShell title="Booking Specification" backPath="/admin/bookings">
+      <AppShell title="Booking Specification" backPath="/bookings">
         <div className="app-loading">
           <div className="spinner" />
         </div>
@@ -152,7 +152,7 @@ export default function BookingDetail() {
   const uid = resolveUserId();
 
   return (
-    <AppShell title="Booking Specification" backPath="/admin/bookings">
+    <AppShell title="Booking Specification" backPath="/bookings">
       <div className={styles.container}>
         {/* User Hero Card */}
         <div className={styles.userHeroCard}>
@@ -184,7 +184,7 @@ export default function BookingDetail() {
               <button
                 type="button"
                 className={styles.historyShortcutBtn}
-                onClick={() => navigate(`/admin/batch-history/user/${uid}`)}
+                onClick={() => navigate(`/batch-history/user/${uid}`)}
               >
                 <span>📜</span> History
               </button>

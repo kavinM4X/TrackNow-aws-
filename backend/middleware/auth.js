@@ -82,13 +82,9 @@ exports.adminOnly = (req, res, next) => {
   }
 };
 
-// Master Admin only middleware (supports master_admin role and designated root master admin account)
+// Master Admin only middleware (strict role check)
 exports.masterAdminOnly = (req, res, next) => {
-  const isMaster =
-    req.user &&
-    (req.user.role === 'master_admin' ||
-      (req.user.role === 'admin' && String(req.user.email || '').toLowerCase() === 'masteradmin@tracknow.com'));
-  if (isMaster) {
+  if (req.user && req.user.role === 'master_admin') {
     next();
   } else {
     return res.status(403).json({
