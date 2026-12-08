@@ -8,7 +8,7 @@ const logSchema = new mongoose.Schema({
   userName: String,
   userRole: {
     type: String,
-    enum: ['user', 'driver', 'staff', 'admin']
+    enum: ['user', 'driver', 'staff', 'admin','master_admin']
   },
   action: { 
     type: String, 

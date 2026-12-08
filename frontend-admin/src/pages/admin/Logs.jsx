@@ -316,7 +316,7 @@ export default function Logs() {
             {logs.map((log) => {
               const badge = logBadgeInfo(log);
               const driver = isDriverLog(log);
-              const admin = log.type === 'admin' || log.userRole === 'admin';
+              const admin = log.type === 'admin' || ['admin', 'master_admin'].includes(log.userRole);
               const userInitials = initials(log.userName || 'AD');
 
               const avatarStyle = admin

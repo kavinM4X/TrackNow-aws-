@@ -8,9 +8,33 @@ gzip_vary on;
 gzip_min_length 1024;
 gzip_types text/plain text/css application/json application/javascript text/xml application/xml application/xml+rss text/javascript image/svg+xml;
 
+# HTTP: allow certificate renewal, redirect everything else to HTTPS
 server {
     listen 80 default_server;
-    server_name _;
+    server_name tracknow-silk.duckdns.org;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type "text/plain";
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# HTTPS application server
+server {
+    listen 443 ssl;
+    server_name tracknow-silk.duckdns.org;
+
+    ssl_certificate /etc/letsencrypt/live/tracknow-silk.duckdns.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/tracknow-silk.duckdns.org/privkey.pem;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 10m;
 
     root /usr/share/nginx/html/client;
     index index.html;

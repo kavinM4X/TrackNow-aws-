@@ -40,7 +40,7 @@ function App() {
   useEffect(() => {
     const token = getToken();
     const stored = getStoredUser();
-    if (!token || stored?.role !== 'admin') {
+    if (!token || !['admin', 'master_admin'].includes(stored?.role)) {
       clearSession();
       setLoading(false);
       return;
@@ -49,7 +49,7 @@ function App() {
       .get('/auth/me')
       .then((res) => {
         const u = res.data?.user;
-        if (u?.role === 'admin') {
+        if (['admin', 'master_admin'].includes(u?.role)) {
           setSession(token, u);
           setUser(u);
         } else {

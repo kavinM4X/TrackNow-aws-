@@ -114,7 +114,7 @@ export default function Bookings() {
     if (!id) return;
 
     const user = getStoredUser() || {};
-    if (user.role !== 'admin') {
+    if (!['admin', 'master_admin'].includes(user.role)) {
       alert('Admin login required. Open Admin Portal and log in again.');
       return;
     }

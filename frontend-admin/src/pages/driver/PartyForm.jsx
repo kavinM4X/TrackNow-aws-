@@ -397,7 +397,7 @@ function PartyAddForm() {
         driverIds.has(uId) ||
         u.role === 'driver' ||
         u.role === 'staff' ||
-        u.role === 'admin' ||
+        ['admin', 'master_admin'].includes(u.role) ||
         u.name?.toLowerCase().includes('driver');
       return !isDriverOrStaff;
     });
