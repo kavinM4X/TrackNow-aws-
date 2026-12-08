@@ -107,7 +107,7 @@ export default function UpdateMarketRate() {
           } else throw err;
         }
       }
-      navigate('/admin/market-rates');
+      navigate('/market-rates');
     } catch (err) {
       setError(err.response?.data?.error || 'Save failed');
     } finally {
@@ -116,7 +116,7 @@ export default function UpdateMarketRate() {
   };
 
   return (
-    <AppShell title={editId ? "Edit Market Rate" : "Update Market Rate"} backPath="/admin/market-rates">
+    <AppShell title={editId ? "Edit Market Rate" : "Update Market Rate"} backPath="/market-rates">
       <div className={styles.container}>
         {/* Date Selector Card */}
         <div className={styles.dateCard}>
@@ -230,7 +230,7 @@ export default function UpdateMarketRate() {
             <button
               type="button"
               className={styles.cancelBtn}
-              onClick={() => navigate('/admin/market-rates')}
+              onClick={() => navigate('/market-rates')}
             >
               Cancel
             </button>

@@ -95,7 +95,7 @@ export default function MarketRates() {
           <button
             type="button"
             className={styles.addBtn}
-            onClick={() => navigate('/admin/market-rates/update')}
+            onClick={() => navigate('/market-rates/update')}
           >
             <span>+</span> Add Market Rate
           </button>
@@ -175,7 +175,7 @@ export default function MarketRates() {
                             type="button"
                             className={styles.editBtn}
                             onClick={() =>
-                              navigate(`/admin/market-rates/update?id=${row._id}`)
+                              navigate(`/market-rates/update?id=${row._id}`)
                             }
                           >
                             ✎ Edit

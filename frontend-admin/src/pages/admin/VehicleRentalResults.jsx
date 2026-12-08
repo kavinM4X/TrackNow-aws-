@@ -30,7 +30,7 @@ export default function VehicleRentalResults() {
 
   if (loading) {
     return (
-      <AppShell title="Batch Results" backPath="/admin/batch-entry">
+      <AppShell title="Batch Results" backPath="/batch-entry">
         <div className="spinner" />
       </AppShell>
     );
@@ -38,14 +38,14 @@ export default function VehicleRentalResults() {
 
   if (!session) {
     return (
-      <AppShell title="Batch Results" backPath="/admin/batch-entry">
+      <AppShell title="Batch Results" backPath="/batch-entry">
         <p className="empty-text">Session not found</p>
       </AppShell>
     );
   }
 
   return (
-    <AppShell title="Batch Results" backPath="/admin/batch-entry">
+    <AppShell title="Batch Results" backPath="/batch-entry">
       <div className={vr.summaryCard}>
         <div className={vr.sessionTop}>
           <strong>{formatDateShort(session.date)}</strong>

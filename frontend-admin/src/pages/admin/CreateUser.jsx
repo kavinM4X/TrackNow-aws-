@@ -92,14 +92,14 @@ export default function CreateUser() {
         trackerEnabled: trackerOn,
         vehicleId: trackerOn ? data.vehicleId : null
       });
-      navigate('/admin/users', { state: { success: 'User created successfully' } });
+      navigate('/users', { state: { success: 'User created successfully' } });
     } catch (err) {
       setError(err.response?.data?.error || 'Create failed');
     }
   };
 
   return (
-    <AppShell title="Create User" backPath="/admin/users">
+    <AppShell title="Create User" backPath="/users">
       <div className="card" style={{ marginBottom: 12 }}>
         <p className={vr.sectionTitle}>
           <span className={vr.sectionBar} />

@@ -33,7 +33,7 @@ export default function Entries() {
 
   const openTrip = (group) => {
     navigate(
-      `/admin/driver/entries/${encodeURIComponent(group.date)}/${encodeURIComponent(group.vehicleNumber)}`,
+      `/driver/entries/${encodeURIComponent(group.date)}/${encodeURIComponent(group.vehicleNumber)}`,
       { state: { filter } }
     );
   };

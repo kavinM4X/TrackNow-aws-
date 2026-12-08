@@ -53,7 +53,7 @@ export default function Parties() {
           <button
             type="button"
             className={styles.addBtn}
-            onClick={() => navigate('/admin/driver/parties/new')}
+            onClick={() => navigate('/driver/parties/new')}
           >
             <span>+</span> Add Party Batch
           </button>
@@ -88,7 +88,7 @@ export default function Parties() {
                   key={b._id}
                   type="button"
                   className={styles.batchCard}
-                  onClick={() => navigate(`/admin/driver/parties/batch/${b._id}`)}
+                  onClick={() => navigate(`/driver/parties/batch/${b._id}`)}
                 >
                   <div className={styles.cardLeft}>
                     <h3 className={styles.driverName}>
@@ -119,7 +119,7 @@ export default function Parties() {
         <button
           type="button"
           className={styles.rateSettingsBtn}
-          onClick={() => navigate('/admin/driver/rates')}
+          onClick={() => navigate('/driver/rates')}
         >
           ⚙️ Global Rate Settings
         </button>

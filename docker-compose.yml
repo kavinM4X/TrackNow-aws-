@@ -35,12 +35,6 @@ services:
     restart: unless-stopped
     mem_limit: 256m
     cpus: 0.5
-    environment:
-      CLIENT_DOMAIN: ${CLIENT_DOMAIN:-_}
-      ADMIN_DOMAIN: ${ADMIN_DOMAIN:-admin.local}
-      DRIVER_DOMAIN: ${DRIVER_DOMAIN:-driver.local}
-      MASTER_ADMIN_DOMAIN: ${MASTER_ADMIN_DOMAIN:-master.local}
-      NGINX_ENVSUBST_FILTER: CLIENT_DOMAIN|ADMIN_DOMAIN|DRIVER_DOMAIN|MASTER_ADMIN_DOMAIN
     ports:
       - "80:80"
       - "443:443"

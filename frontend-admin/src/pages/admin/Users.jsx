@@ -80,14 +80,14 @@ export default function Users() {
             <button
               type="button"
               className={styles.secondaryBtn}
-              onClick={() => navigate('/admin/tracker-control')}
+              onClick={() => navigate('/tracker-control')}
             >
               📍 Tracker Control
             </button>
             <button
               type="button"
               className={styles.createBtn}
-              onClick={() => navigate('/admin/users/create')}
+              onClick={() => navigate('/users/create')}
             >
               <span>+</span> Create Account
             </button>
@@ -181,9 +181,9 @@ export default function Users() {
                   className={styles.userCard}
                   role="button"
                   tabIndex={0}
-                  onClick={() => navigate(`/admin/users/${u._id}/edit`)}
+                  onClick={() => navigate(`/users/${u._id}/edit`)}
                   onKeyDown={(e) =>
-                    e.key === 'Enter' && navigate(`/admin/users/${u._id}/edit`)
+                    e.key === 'Enter' && navigate(`/users/${u._id}/edit`)
                   }
                 >
                   <div className={styles.userCardTop}>

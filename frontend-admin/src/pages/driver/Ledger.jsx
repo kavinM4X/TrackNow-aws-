@@ -25,7 +25,7 @@ export default function Ledger() {
   });
 
   return (
-    <AppShell title="Cash Ledger" backPath="/admin/driver/vehicles" driverSection hideNav>
+    <AppShell title="Cash Ledger" backPath="/driver/vehicles" driverSection hideNav>
       {loading ? (
         <div className="spinner" />
       ) : (

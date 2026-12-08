@@ -103,7 +103,7 @@ function PartyEditForm({ id }) {
         lotQty: Number(form.lotQty) || 0,
         lotPrice: Number(form.lotPrice) || 0
       });
-      navigate(batchId ? `/admin/driver/parties/batch/${batchId}` : '/admin/driver/parties');
+      navigate(batchId ? `/driver/parties/batch/${batchId}` : '/driver/parties');
     } catch (err) {
       setError(err.response?.data?.error || 'Save failed');
     } finally {
@@ -467,7 +467,7 @@ function PartyAddForm() {
         assignedDate: date,
         rentalAmount: Number(rentalAmount)
       });
-      navigate('/admin/driver/parties');
+      navigate('/driver/parties');
     } catch (err) {
       setError(err.response?.data?.error || 'Save failed');
     } finally {
@@ -733,7 +733,7 @@ export default function PartyForm() {
   return (
     <AppShell
       title={isEdit ? 'Edit driver entry' : 'Driver Party Entry'}
-      backPath="/admin/driver/parties"
+      backPath="/driver/parties"
       driverSection
       hideNav
     >

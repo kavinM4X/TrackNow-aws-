@@ -51,7 +51,7 @@ function App() {
   }
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename="/driver">
       <Routes>
         <Route
           path="/login"

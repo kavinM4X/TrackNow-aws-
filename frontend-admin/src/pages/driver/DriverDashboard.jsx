@@ -48,28 +48,28 @@ export default function DriverDashboard() {
             <button
               type="button"
               className={styles.quickActionBtn}
-              onClick={() => navigate('/admin/driver/vehicles')}
+              onClick={() => navigate('/driver/vehicles')}
             >
               <span>🚚</span> Vehicles
             </button>
             <button
               type="button"
               className={styles.quickActionBtn}
-              onClick={() => navigate('/admin/driver/entries')}
+              onClick={() => navigate('/driver/entries')}
             >
               <span>📋</span> Entries
             </button>
             <button
               type="button"
               className={styles.quickActionBtn}
-              onClick={() => navigate('/admin/driver/parties')}
+              onClick={() => navigate('/driver/parties')}
             >
               <span>🤝</span> Parties
             </button>
             <button
               type="button"
               className={styles.quickActionBtn}
-              onClick={() => navigate('/admin/driver/reports')}
+              onClick={() => navigate('/driver/reports')}
             >
               <span>📊</span> Reports
             </button>
@@ -119,7 +119,7 @@ export default function DriverDashboard() {
                 role="button"
                 tabIndex={0}
                 style={{ cursor: 'pointer' }}
-                onClick={() => navigate('/admin/driver/entries')}
+                onClick={() => navigate('/driver/entries')}
               >
                 <div className={styles.statHeader}>
                   <span className={styles.statLabel}>Pending Entries</span>
@@ -135,7 +135,7 @@ export default function DriverDashboard() {
             {stats?.pendingEntries > 0 && (
               <div className={styles.pendingBanner}>
                 <span>⏳ You have {stats.pendingEntries} pending driver entries awaiting review.</span>
-                <span className={styles.reviewLink} onClick={() => navigate('/admin/driver/entries')}>
+                <span className={styles.reviewLink} onClick={() => navigate('/driver/entries')}>
                   Review Entries →
                 </span>
               </div>
@@ -159,10 +159,10 @@ export default function DriverDashboard() {
                       className={styles.vehicleCard}
                       role="button"
                       tabIndex={0}
-                      onClick={() => navigate(`/admin/driver/vehicles/${v._id}/expenses`)}
+                      onClick={() => navigate(`/driver/vehicles/${v._id}/expenses`)}
                       onKeyDown={(e) =>
                         e.key === 'Enter' &&
-                        navigate(`/admin/driver/vehicles/${v._id}/expenses`)
+                        navigate(`/driver/vehicles/${v._id}/expenses`)
                       }
                     >
                       <div className={styles.vehicleHead}>

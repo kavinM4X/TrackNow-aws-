@@ -195,12 +195,12 @@ export default function BatchEntry() {
   const fromBooking = Boolean(location.state?.prefill?.linkedBookingId);
 
   return (
-    <AppShell title="Manual Batch Entry" backPath="/admin/batch-entry">
+    <AppShell title="Manual Batch Entry" backPath="/batch-entry">
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
-        <button type="button" className="btn-outline" onClick={() => navigate('/admin/batch-entry')}>
+        <button type="button" className="btn-outline" onClick={() => navigate('/batch-entry')}>
           Vehicle Rental
         </button>
-        <button type="button" className="btn-outline" onClick={() => navigate('/admin/batch-history')}>
+        <button type="button" className="btn-outline" onClick={() => navigate('/batch-history')}>
           All History
         </button>
       </div>

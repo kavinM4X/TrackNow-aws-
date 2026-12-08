@@ -125,7 +125,7 @@ export default function EntryGroupDetail() {
   return (
     <AppShell
       title={`Trip: ${decodedVehicle}`}
-      backPath="/admin/driver/entries"
+      backPath="/driver/entries"
       driverSection
       hideNav
     >
@@ -350,7 +350,7 @@ export default function EntryGroupDetail() {
                       <button
                         type="button"
                         className={styles.historyBtn}
-                        onClick={() => navigate(`/admin/batch-history/user/${clientId}`)}
+                        onClick={() => navigate(`/batch-history/user/${clientId}`)}
                       >
                         📜 View Farmer History
                       </button>

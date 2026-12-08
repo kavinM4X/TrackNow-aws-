@@ -172,8 +172,8 @@ export default function AllBatchHistory() {
                 className={styles.batchCard}
                 role="button"
                 tabIndex={0}
-                onClick={() => navigate(`/admin/batch-history/user/${r.userId}`)}
-                onKeyDown={(e) => e.key === 'Enter' && navigate(`/admin/batch-history/user/${r.userId}`)}
+                onClick={() => navigate(`/batch-history/user/${r.userId}`)}
+                onKeyDown={(e) => e.key === 'Enter' && navigate(`/batch-history/user/${r.userId}`)}
               >
                 <div className={styles.batchHeader}>
                   <div className={styles.userInfoGroup}>

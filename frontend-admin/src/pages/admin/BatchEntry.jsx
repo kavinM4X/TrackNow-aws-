@@ -47,7 +47,7 @@ export default function BatchEntry() {
   };
 
   return (
-    <AppShell title="Batch Entry Logistics" backPath="/admin/dashboard">
+    <AppShell title="Batch Entry Logistics" backPath="/dashboard">
       <div className={styles.container}>
         {/* Header Bar */}
         <div className={styles.headerBar}>
@@ -164,7 +164,7 @@ export default function BatchEntry() {
                             type="button"
                             className={styles.viewBtn}
                             onClick={() =>
-                              navigate(`/admin/batch-entry/${encodeURIComponent(row.date)}`, {
+                              navigate(`/batch-entry/${encodeURIComponent(row.date)}`, {
                                 state: { row }
                               })
                             }
@@ -196,7 +196,7 @@ export default function BatchEntry() {
                       type="button"
                       className={styles.viewBtn}
                       onClick={() =>
-                        navigate(`/admin/batch-entry/${encodeURIComponent(row.date)}`, {
+                        navigate(`/batch-entry/${encodeURIComponent(row.date)}`, {
                           state: { row }
                         })
                       }

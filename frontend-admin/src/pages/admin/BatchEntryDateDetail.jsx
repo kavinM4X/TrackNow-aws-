@@ -57,7 +57,7 @@ export default function BatchEntryDateDetail() {
   return (
     <AppShell
       title={`Batch Detail · ${formatDateShort(decodedDate)}`}
-      backPath="/admin/batch-entry"
+      backPath="/batch-entry"
     >
       <div className={styles.container}>
         {/* Date Detail Banner */}
@@ -94,7 +94,7 @@ export default function BatchEntryDateDetail() {
             <button
               type="button"
               className={styles.openBookingsBtn}
-              onClick={() => navigate('/admin/batch-entry')}
+              onClick={() => navigate('/batch-entry')}
             >
               ← Back to Batch Entry Summary
             </button>
@@ -114,7 +114,7 @@ export default function BatchEntryDateDetail() {
                     type="button"
                     className="btn-primary"
                     style={{ fontSize: 12, padding: '6px 12px' }}
-                    onClick={() => navigate('/admin/driver/parties/new', {
+                    onClick={() => navigate('/driver/parties/new', {
                       state: { 
                         bookedUsers: row.users,
                         userIds: allUserIds, 
@@ -166,7 +166,7 @@ export default function BatchEntryDateDetail() {
                           type="button"
                           className="btn-outline"
                           style={{ fontSize: 11, padding: '4px 8px' }}
-                          onClick={() => navigate('/admin/driver/parties/new', {
+                          onClick={() => navigate('/driver/parties/new', {
                             state: { 
                               bookedUsers: [u],
                               userId: getUid(u), 
@@ -228,7 +228,7 @@ export default function BatchEntryDateDetail() {
                       type="button"
                       className="btn-outline"
                       style={{ fontSize: 12, padding: '6px 12px', width: '100%' }}
-                      onClick={() => navigate('/admin/driver/parties/new', {
+                      onClick={() => navigate('/driver/parties/new', {
                         state: { 
                           bookedUsers: [u],
                           userId: getUid(u), 
@@ -254,7 +254,7 @@ export default function BatchEntryDateDetail() {
                     type="button"
                     className="btn-primary"
                     style={{ fontSize: 13, padding: '8px 12px', width: '100%' }}
-                    onClick={() => navigate('/admin/driver/parties/new', {
+                    onClick={() => navigate('/driver/parties/new', {
                       state: { 
                         bookedUsers: row.users,
                         userIds: allUserIds, 
@@ -274,7 +274,7 @@ export default function BatchEntryDateDetail() {
               <button
                 type="button"
                 className={styles.openBookingsBtn}
-                onClick={() => navigate(`/admin/bookings?date=${decodedDate}`)}
+                onClick={() => navigate(`/bookings?date=${decodedDate}`)}
               >
                 Open in Bookings Management →
               </button>

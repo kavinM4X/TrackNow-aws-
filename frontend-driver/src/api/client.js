@@ -17,7 +17,7 @@ api.interceptors.response.use(
     if (err.response?.status === 401 && !err.config?.url?.includes('/auth/login')) {
       clearSession();
       if (!window.location.pathname.includes('/login')) {
-        window.location.replace('/login');
+        window.location.replace('/driver/login');
       }
     }
     return Promise.reject(err);

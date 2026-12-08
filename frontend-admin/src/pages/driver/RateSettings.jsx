@@ -21,14 +21,14 @@ export default function RateSettings() {
         wasteRate: Number(data.wasteRate),
         doubleRate: Number(data.doubleRate)
       });
-      navigate('/admin/driver/parties');
+      navigate('/driver/parties');
     } catch (err) {
       setError(err.response?.data?.error || 'Save failed');
     }
   };
 
   return (
-    <AppShell title="Rate Management" backPath="/admin/driver/parties" driverSection hideNav>
+    <AppShell title="Rate Management" backPath="/driver/parties" driverSection hideNav>
       <form className="card" onSubmit={handleSubmit(onSubmit)}>
         <p className="section-title">Global Rates (₹ per kg)</p>
         <label className="field-label">Good Silk</label>
